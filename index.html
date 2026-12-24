@@ -333,6 +333,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .lyric-song { margin: 0 0 10px; color: var(--muted); font-size: .92rem; }
 .lyric-pre { margin: 0 0 4px; color: var(--muted); font-size: 1.05rem; line-height: 1.35; text-wrap: balance; }
 .lyric-pre:empty, .lyric-n:empty { display: none; }
+/* A timed line grows word by word, so its three rows keep their room from the start. */
+.lyric.timed .lyric-pre:empty, .lyric.timed .lyric-n:empty { display: block; }
+.lyric.timed .lyric-pre, .lyric.timed .lyric-line, .lyric.timed .lyric-n { min-height: 1.4em; }
+/* On a phone, room for two rows of each, so the typing box stays put as lines wrap. */
+#pl-lyric.timed .lyric-pre { min-height: 2.7em; }
+#pl-lyric.timed .lyric-line { min-height: 3em; }
 .lyric-line { margin: 0; font-family: var(--display); font-weight: 800; font-size: 1.45rem; line-height: 1.5; text-wrap: balance; }
 .lyric-line i { display: inline-block; width: 2.7em; height: .9em; margin: 0 .1em; border-bottom: 3px solid var(--gold); vertical-align: baseline; }
 .lyric-line b { color: var(--good); font-weight: 800; }
@@ -503,7 +509,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for one line of each song as it comes up. Version 29.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 30.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -848,9 +854,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || el.dataset.not === c.guess;
     });
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
-    const n = poolFor(c).length;
+    let pool = poolFor(c);
+    if (c.guess === 'lyric') { if (!window.LYRIC_SYNC) syncLoad().then(refreshHome); pool = lyricPool(pool); }
+    const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + (c.guess === 'lyric' ? ' Songs with no lyrics on file are skipped.' : '')
+      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + (c.guess === 'lyric' ? ' A lyric game uses the songs whose words have been timed to the clip.' : '')
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -919,7 +927,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const spanOf = s => s.set ? Math.max(1, Math.min(c.atop, ASIZE[s.set]) - 1) : span;
     const weight = s => { const p = Math.min(1, (s.r - 1) / spanOf(s)); const b = LEVELS[c.level] ? LEVELS[c.level][0] : 1; return c.level < 3 ? Math.pow(b, 1 - p) : c.level > 3 ? Math.pow(b, p) : 1; };
     /* A weighted shuffle: each song draws a number that tends higher the heavier it is. */
-    const pool = poolFor(c).map(s => ({ s, key: Math.pow(rng(), 1 / weight(s)) })).sort((a, b) => b.key - a.key).map(x => x.s);
+    const pool = (c.guess === 'lyric' ? lyricPool(poolFor(c)) : poolFor(c)).map(s => ({ s, key: Math.pow(rng(), 1 / weight(s)) })).sort((a, b) => b.key - a.key).map(x => x.s);
     let picks = pool, spare = [];
     if (c.rounds !== 'all') {
       const when = new Map(playedList().map((k, i) => [k, i]));
@@ -938,8 +946,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 
   /* ---------- Finish the lyric ----------
      No lyrics are stored with the game. In a lyric game the host's screen asks LRCLIB, a
-     public lyrics service, about each song as it comes up, shows one line with its last
-     one to three words left out, and marks what the players type. */
+     public lyrics service, about each song as it comes up, shows a few lines as they are
+     sung, the last of them with its final one to three words left out, stops the song
+     there, and marks what the players type. */
   const LY_EXPAND = new Map(Object.entries({
     gonna: 'going to', wanna: 'want to', gotta: 'got to', kinda: 'kind of', sorta: 'sort of', outta: 'out of', lotta: 'lot of',
     lemme: 'let me', gimme: 'give me', tryna: 'trying to', imma: 'i am going to', ima: 'i am going to', yall: 'you all',
@@ -1025,6 +1034,79 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     return hit >= T.length ? n : Math.min(n - 1, Math.round(n * hit / T.length));
   }
   const lyTrim = s => s.replace(/^[\s"\u201c\u201d.,;:!?\u00a1\u00bf\u2013\u2014\u2026-]+|[\s"\u201c\u201d.,;:!?\u2013\u2014\u2026-]+$/g, '');
+  /* Timed lyrics. sync.js holds numbers only, no words: for each clip, which lines of the
+     song's time-stamped words on LRCLIB fall inside the 30 seconds, when each word of them
+     is sung, and where the song can be stopped just short of a line's last one, two or
+     three words. One clip reads "lrclibId|row|row", a row "line.check.times.stops": the
+     line's place in the file, a check on its text, a time for each word and three stops,
+     all times two base-36 digits in fortieths of a second. */
+  const lyClean = l => String(l).replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s+/g, ' ').trim();
+  function lrcLines(synced) {
+    const out = [];
+    for (const l of String(synced || '').split(/\r?\n/)) { const m = l.match(/^\s*\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/); if (m) out.push([+m[1] * 60 + +m[2], lyClean(m[3])]); }
+    return out;
+  }
+  const lyHash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1296; return h.toString(36).padStart(2, '0'); };
+  const ly36 = t => Math.max(0, Math.min(1295, Math.round(t * 40))).toString(36).padStart(2, '0');
+  const lyUn36 = s => { const a = []; for (let i = 0; i + 1 < s.length; i += 2) a.push(parseInt(s.substr(i, 2), 36) / 40); return a; };
+  let syncP = null;
+  function syncLoad() {
+    if (!syncP) syncP = new Promise(done => {
+      const s = document.createElement('script');
+      s.src = 'sync.js';
+      s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
+      document.head.append(s);
+    });
+    return syncP;
+  }
+  const syncOf = s => (s.id && window.LYRIC_SYNC && window.LYRIC_SYNC[s.id]) || '';
+  /* A lyric game keeps to the songs that are timed; with none of them in play it falls back to the rest. */
+  const lyricPool = pool => { const t = pool.filter(syncOf); return t.length ? t : pool; };
+  /* A timed line for a clip: the words before the gap with the moment each is sung, up to
+     three lines of run-up, and the moment to stop the song. Null when the words on file
+     no longer match the timing. Throws when the service cannot be reached. */
+  async function fetchTimed(song, sync) {
+    const [lrcId, ...packed] = sync.split('|');
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+    let rec;
+    try {
+      const r = await fetch('https://lrclib.net/api/get/' + lrcId, { signal: ctl.signal });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('lyrics ' + r.status);
+      rec = await r.json();
+    } finally { clearTimeout(tm); }
+    const L = lrcLines(rec && rec.syncedLyrics), rows = new Map();
+    for (const p of packed) {
+      const [li, check, times, stops] = p.split('.'), i = parseInt(li, 36), line = L[i];
+      if (!line || lyHash(line[1]) !== check) continue;
+      const words = line[1].split(' '), at = lyUn36(times || '');
+      if (words.length === at.length) rows.set(i, { words, at, stops: lyUn36(stops || '') });
+    }
+    const title = new Set(lyWords(song.t.replace(/[(\[].*?[)\]]/g, ' ')));
+    const real = w => w.length >= 3 && !LY_FILLER.has(w);
+    const has = (hay, toks) => (' ' + hay + ' ').includes(' ' + toks.join(' ') + ' ');
+    const cands = [];
+    for (const [i, row] of rows) {
+      const { words, at, stops } = row, text = words.join(' ');
+      if (words.length < 4 || words.length > 14 || text.length > 90 || LY_SKIP.test(text)) continue;
+      for (const n of shuffle([1, 2, 2, 3, 3], Math.random)) {
+        const stop = stops[n - 1];
+        if (!stop || n > words.length - 3) continue;
+        const ans = lyTrim(words.slice(-n).join(' ')), vis = words.slice(0, -n), toks = lyWords(ans);
+        if (toks.length < n || toks.length > n + 3 || !toks.some(real) || (n > 1 && new Set(toks).size === 1) || !lyWords(vis.join(' ')).length) continue;
+        const lead = [];
+        for (let j = i - 1; j >= i - 3 && rows.has(j) && !LY_SKIP.test(rows.get(j).words.join(' ')); j--) lead.unshift([rows.get(j).words, rows.get(j).at]);
+        /* Answers already on screen are too easy to pick often, and a stop in the first few seconds leaves little song. */
+        const given = toks.filter(real).every(w => title.has(w)) || has(lyWords(vis.join(' ')).join(' '), toks);
+        cands.push({ rows: lead.concat([[vis, at.slice(0, vis.length)]]), pre: '', vis: vis.join(' '), n, ans, stop, w: (given ? 0.2 : 1) * (stop >= 8 ? 1 : 0.4) });
+        break;
+      }
+    }
+    if (!cands.length) return null;
+    let x = Math.random() * cands.reduce((a, c) => a + c.w, 0);
+    for (const c of cands) { x -= c.w; if (x <= 0) return c; }
+    return cands[cands.length - 1];
+  }
   /* One line of a song's words to play with: the line before it as a run-up, the start of
      the line, and its last one to three words as the answer. Lines that come round more
      than once, the chorus mostly, are the likeliest to be picked. */
@@ -1070,6 +1152,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   /* A line for the song, or null when there are no usable words for it. Throws when the service cannot be reached. */
   async function fetchLyric(song) {
+    const sync = syncOf(song);
+    if (sync) return fetchTimed(song, sync);
     const title = song.t.replace(/[(\[].*?[)\]]/g, ' ').replace(/\s+-\s+.*$/, '').replace(/\s+/g, ' ').trim() || song.t;
     const acts = [...new Set([primary(song.a), song.set].filter(Boolean))], nt = norm(title);
     if (!nt || !acts.length) return null;
@@ -1105,13 +1189,29 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     return round.lyP;
   }
   /* The line on screen: a gap for each missing word, or the words themselves once they are out. */
-  function paintLyric(pre, ly, ans) {
-    $(pre + 'lyric-pre').textContent = ly.pre || '';
+  function paintLyric(pre, ly, ans, t) {
     const line = $(pre + 'lyric-line');
-    line.textContent = ly.vis + ' ';
+    let above = ly.pre || '', vis = ly.vis, gaps = !ans;
+    if (ly.rows) {
+      /* A timed line: while the song runs (t is how far in it is) each word comes up as it
+         is sung, under the line before it; the gaps show once the song has stopped. */
+      const all = !!ans || t == null || t >= ly.stop - 0.05;
+      let i = ly.rows.length - 1;
+      if (!all) { i = 0; while (i < ly.rows.length - 1 && t >= ly.rows[i + 1][1][0]) i++; }
+      const [words, times] = ly.rows[i];
+      above = i ? ly.rows[i - 1][0].join(' ') : '';
+      vis = all ? words.join(' ') : words.filter((w, j) => times[j] <= t).join(' ');
+      gaps = all && !ans;
+    }
+    const key = [above, vis, gaps ? ly.n : 0, ans || ''].join('\n');
+    if (line.dataset.k === key) return;
+    line.dataset.k = key;
+    $(pre + 'lyric-pre').textContent = above;
+    line.textContent = vis + (vis ? ' ' : '');
     if (ans) { const b = document.createElement('b'); b.textContent = ans; line.append(b); }
-    else for (let i = 0; i < ly.n; i++) line.append(document.createElement('i'), ' ');
-    $(pre + 'lyric-n').textContent = ans ? '' : `${ly.n} ${ly.n === 1 ? 'word' : 'words'} missing`;
+    else if (gaps) for (let i = 0; i < ly.n; i++) line.append(document.createElement('i'), ' ');
+    $(pre + 'lyric-n').textContent = gaps ? `${ly.n} ${ly.n === 1 ? 'word' : 'words'} missing` : '';
+    $(pre + 'lyric').classList.toggle('timed', !!ly.rows);
   }
 
   /* ---------- Audio ---------- */
@@ -1220,7 +1320,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError') { $('tap').hidden = false; setStatus('Ready'); } });
   }
   function tick() {
-    if (cfg.mode === 'host') { const d = audio.duration; setProgress(isFinite(d) && d > 0 ? audio.currentTime / d : 0); return; }
+    if (cfg.mode === 'host') { const d = audio.duration; setProgress(isFinite(d) && d > 0 ? audio.currentTime / d : 0); lyricTick(); return; }
     const len = clipLen(), t = audio.currentTime;
     setProgress(t / len);
     if (t >= len - 0.4) { try { audio.volume = elVol() * Math.max(0, Math.min(1, (len - t) / 0.4)); } catch (e) {} }
@@ -1237,10 +1337,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     failStreak = 0;
     if (phase === 'loading') {
       phase = 'playing';
-      if (cur && !cur.t0) cur.t0 = performance.now();
-      setStatus(cfg.guess === 'lyric' ? 'Finish the lyric' : 'Listen');
+      /* With a timed lyric the clock waits for the song to reach the gap. */
+      const timed = cfg.mode === 'host' && !!cur && !!cur.ly && !!cur.ly.rows;
+      if (cur && !cur.t0 && !timed) cur.t0 = performance.now();
+      setStatus(cfg.guess === 'lyric' && !timed ? 'Finish the lyric' : 'Listen');
       if (cfg.mode === 'quiz') startAnswerClock();
-      if (cfg.mode === 'host') hostClock();
+      if (cfg.mode === 'host') { if (timed) hostSing(); else hostClock(); }
     }
     $('disc').classList.add('playing');
     clearInterval(tickTimer); tickTimer = setInterval(tick, 40);
@@ -1291,6 +1393,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function stayAwake() { if (navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(w => { wakeLock = w; }).catch(() => {}); }
 
   function startGame(nextSet) {
+    /* A lyric game needs the timing list before it can choose its songs. */
+    if (!window.LYRIC_SYNC && mode() === 'host' && $('guess').value === 'lyric') { syncLoad().then(() => startGame(nextSet)); return; }
     cfg = readCfg();
     if (!nextSet) { setNo = 1; cfg.code = randomCode() + Date.now(); }
     else { cfg.code = startGame.code; setNo++; }
@@ -1340,8 +1444,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         $('options').textContent = '';
         if (cur.ly) {
           /* The song is no secret in a lyric game, so its name and cover are up from the start. */
-          paintLyric('', cur.ly, '');
-          $('lyric-in').value = ''; $('lyric-in').disabled = false; $('lyric-go').disabled = false;
+          const timed = !!cur.ly.rows;
+          paintLyric('', cur.ly, '', timed ? -1 : undefined);
+          $('lyric-in').value = ''; $('lyric-in').disabled = timed; $('lyric-go').disabled = timed;
+          cur.lyMax = 0;
           $('lyric-form').hidden = !H.players.has('host');
           showAnswer();
           for (const r of rounds.slice(idx + 1, idx + 3)) lyricReady(r);
@@ -1693,8 +1799,32 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('feedback').textContent = (H.got.has('host') ? 'You\u2019re locked in \u00b7 ' : '') + `${H.got.size} of ${H.players.size} answered`;
     $('feedback').className = 'feedback';
   }
-  function hostClock() {
+  /* A timed lyric: the song plays and the words come up as they are sung... */
+  function hostSing() {
     if (!H || H.ph !== 'load' || !cur) return;
+    H.ph = 'sing';
+    $('lyric').hidden = false;
+    hostBroadcast();
+  }
+  /* ...then the song stops just short of the missing words, and the clock starts. Before
+     the answer is out, a replay stops at the same place. */
+  function lyricTick() {
+    const ly = cur && cur.ly;
+    if (!H || !ly || !ly.rows || phase === 'revealed') return;
+    const t = audio.currentTime;
+    /* A clip that has come round again without stopping has no gap to stop at. */
+    const there = t >= ly.stop - 0.04 || (H.ph === 'sing' && t < cur.lyMax - 1);
+    cur.lyMax = Math.max(cur.lyMax || 0, t);
+    if (there && !audio.paused) { audio.pause(); $('disc').classList.remove('playing'); setStatus('Finish the lyric'); }
+    if (H.ph !== 'sing') return;
+    if (!there) return paintLyric('', ly, '', t);
+    cur.t0 = performance.now();
+    paintLyric('', ly, '');
+    $('lyric-in').disabled = false; $('lyric-go').disabled = false;
+    hostClock();
+  }
+  function hostClock() {
+    if (!H || (H.ph !== 'load' && H.ph !== 'sing') || !cur) return;
     H.ph = 'q';
     /* The line comes up as the song starts, the moment the clock does. */
     if (cfg.guess === 'lyric') { $('lyric').hidden = false; if (H.players.has('host')) $('lyric-in').focus({ preventScroll: true }); }
@@ -1770,6 +1900,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (lyric) {
       paintLyric('', cur.ly, cur.ly.ans);
       $('lyric-form').hidden = true;
+      /* The song picks up where it stopped, so the room hears the answer. */
+      if (cur.ly.rows && audio.paused) tryPlay();
       if (H.players.has('host')) {
         const me = H.players.get('host'), n = cur.ly.n;
         $('feedback').textContent = mine === n ? `Correct, +${fmt(me.last)}` : mine > 0 ? `${mine} of ${n} words, +${fmt(me.last)}` : mine === 0 ? `Not this time. You typed \u201c${me.said}\u201d` : 'No answer';
@@ -1808,9 +1940,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!H) return;
     clearTimeout(H.pingT); H.pingT = 0;
     const st = { k: 's', seq: ++H.seq, ph: H.ph, r: idx, n: rounds.length, lim: cfg.limit, ids: [...H.players.keys()], snd: cfg.phones ? 1 : 0 };
-    if (cfg.phones && cur && cur.song.pv && (H.ph === 'load' || H.ph === 'q' || H.ph === 'rv')) { st.pv = cur.song.pv; if (H.ph !== 'load') st.at = +audio.currentTime.toFixed(1); }
+    if (cfg.phones && cur && cur.song.pv && ['load', 'sing', 'q', 'rv'].includes(H.ph)) st.pv = cur.song.pv;
+    /* How far into the song the host is, for phones playing it and for phones following the words. */
+    if (cur && ['sing', 'q', 'rv'].includes(H.ph)) st.at = +audio.currentTime.toFixed(2);
     const lyric = cfg.guess === 'lyric';
-    if (cur && lyric && cur.ly && (H.ph === 'q' || H.ph === 'rv')) st.ly = { t: cur.song.t, a: cur.song.a, pre: cur.ly.pre, vis: cur.ly.vis, n: cur.ly.n };
+    if (cur && lyric && cur.ly && ['sing', 'q', 'rv'].includes(H.ph)) {
+      st.ly = { t: cur.song.t, a: cur.song.a, pre: cur.ly.pre, vis: cur.ly.vis, n: cur.ly.n };
+      if (cur.ly.rows) { st.ly.rows = cur.ly.rows; st.ly.stop = cur.ly.stop; }
+    }
     if (cur && !lyric && (H.ph === 'q' || H.ph === 'rv')) st.o = cur.options.map(o => cfg.guess === 'artist' ? [who(o)] : cfg.artist ? [o.t, o.a] : [o.t]);
     if (cur && H.ph === 'q') { st.left = Math.max(0, Math.round(cfg.limit * 1000 - (performance.now() - cur.t0))); st.got = [...H.got.keys()]; }
     if (H.ph === 'rv' || H.ph === 'end') {
@@ -1840,6 +1977,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     P = { code, name, pid, seq: 0, st: null, in: false, seen: 0, t0: performance.now(), said: 0, kicked: 0, r: -1, tq: 0, deadline: 0, ans: null, score: 0, key: '', net: null, tick: 0 };
     P.net = openNet(code, 'player', playerMsg, playerSay);
     P.tick = setInterval(playerTick, 200);
+    P.lyTick = setInterval(playerLyric, 40);
     showView('pl');
     stayAwake();
     renderPlayer();
@@ -1952,10 +2090,37 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!P) return;
     const st = P.st;
     if (testing && st && st.ph !== 'lobby') stopTest();
-    if (!st || !st.snd || P.mute || !['load', 'q', 'rv'].includes(st.ph)) { clearTimeout(pStop); pAudio.pause(); return; }
+    if (!st || !st.snd || P.mute || !['load', 'sing', 'q', 'rv'].includes(st.ph)) { clearTimeout(pStop); pAudio.pause(); return; }
     if (st.pv && P.pv !== st.pv) { P.pv = st.pv; P.played = -1; clearTimeout(pStop); pAudio.pause(); pAudio.src = st.pv; pAudio.load(); }
     if (st.ph === 'load' && !st.pv) pAudio.pause();
-    if ((st.ph === 'q' || st.ph === 'rv') && st.pv && P.played !== st.r) { P.played = st.r; playClipOnPhone(st); }
+    const timed = !!(st.ly && st.ly.rows);
+    /* A timed lyric that has already stopped on the host's screen stays quiet here until the answer. */
+    if (timed && st.ph === 'q' && st.pv && P.played !== st.r) { P.played = st.r; P.cutR = st.r; return; }
+    if ((st.ph === 'sing' || st.ph === 'q' || st.ph === 'rv') && st.pv && P.played !== st.r) { P.played = st.r; playClipOnPhone(st); }
+    else if (timed && st.ph === 'rv' && P.cutR === st.r && pAudio.paused) { P.cutR = -1; playClipOnPhone({ at: st.ly.stop }); }
+  }
+  /* A timed lyric on a phone. The words follow this phone's own copy of the song, which
+     stops itself just short of the missing words; that moment starts this player's clock.
+     A phone with its sound off follows the host's copy instead. */
+  const plOwn = st => !!(st.snd && st.pv && !P.mute && !P.blocked && P.played === st.r && P.cutR !== st.r);
+  /* How far into the song this phone is; nothing once it has stopped, or when the line is not a timed one. */
+  function plLyT(st) {
+    const ly = st.ly;
+    if (!ly || !ly.rows || (st.ph !== 'sing' && st.ph !== 'q') || P.stopR === st.r) return undefined;
+    if (plOwn(st)) return pAudio.readyState >= 2 ? pAudio.currentTime : -1;
+    return st.ph === 'q' ? undefined : Math.min(ly.stop - 0.1, (st.at || 0) + (performance.now() - P.atAt) / 1000);
+  }
+  function playerLyric() {
+    const st = P && P.st, ly = st && st.ly;
+    if (!ly || !ly.rows || !P.in || (st.ph !== 'sing' && st.ph !== 'q') || P.stopR === st.r) return;
+    const now = performance.now(), own = plOwn(st), t = plLyT(st);
+    /* A song that will not load stops holding the answers back 4 seconds after the host's has stopped. */
+    const there = own ? t >= ly.stop - 0.04 || (st.ph === 'q' && now - P.qAt > 4000) : st.ph === 'q';
+    if (!there) { if (!$('pl-lyric').hidden) paintLyric('pl-', ly, '', t); return; }
+    if (own) { pAudio.pause(); P.cutR = st.r; }
+    P.stopR = st.r; P.stopAt = now;
+    if (st.ph === 'q' && !P.tq) P.tq = now;
+    renderPlayer();
   }
   /* A player's answer clock starts when the song is heard on their own phone, not when it
      starts on the host's screen, so a slower connection costs no points. With the phone's
@@ -1963,17 +2128,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      the answers back after 4 seconds. */
   function playerClock() {
     const st = P && P.st;
-    if (!st || st.ph !== 'q' || P.tq) return;
+    if (!st || st.ph !== 'q' || P.tq || (st.ly && st.ly.rows)) return;
     const now = performance.now(), waiting = st.snd && st.pv && !P.mute && !P.blocked;
     if (!waiting || now - P.qAt > 4000) { P.tq = now; renderPlayer(); }
   }
   pAudio.addEventListener('playing', () => {
-    if (P && P.st && P.st.ph === 'q' && !P.tq && P.played === P.st.r) { P.tq = performance.now(); renderPlayer(); }
+    if (P && P.st && P.st.ph === 'q' && !P.tq && P.played === P.st.r && !(P.st.ly && P.st.ly.rows)) { P.tq = performance.now(); renderPlayer(); }
   });
   function leaveGame() {
     if (!P) return;
     clearTimeout(pStop); pAudio.pause();
-    clearInterval(P.tick); P.net.close(); P = null;
+    clearInterval(P.tick); clearInterval(P.lyTick); P.net.close(); P = null;
     try { sessionStorage.removeItem('chartclips.game'); } catch (e) {}
     showView('home'); refreshHome();
   }
@@ -1983,10 +2148,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     P.seq = st.seq; P.st = st; P.seen = performance.now();
     P.in = st.ids.includes(P.pid);
     /* Between songs and between games nothing is answered yet, so an answer from the game before cannot be sent again. */
-    if (st.ph === 'load' || st.ph === 'lobby' || st.ph === 'end') { P.r = -1; P.ans = null; }
+    if (st.ph === 'load' || st.ph === 'lobby' || st.ph === 'end') { P.r = -1; P.ans = null; P.stopR = -1; P.cutR = -1; }
+    if (st.at != null) P.atAt = performance.now();
     if (!P.in && st.ph !== 'closed') playerSay();
     if (st.ph === 'q') {
-      if (st.r !== P.r) { P.r = st.r; P.qAt = performance.now(); P.tq = 0; }
+      /* With a timed lyric, a phone whose song has already stopped started its clock then. */
+      if (st.r !== P.r) { P.r = st.r; P.qAt = performance.now(); P.tq = st.ly && st.ly.rows && P.stopR === st.r ? P.stopAt : 0; }
       P.deadline = performance.now() + (st.left || 0);
       if (P.ans && P.ans.r === st.r && !(st.got || []).includes(P.pid)) P.net.send(P.ans.msg);
     }
@@ -2023,6 +2190,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       $('pl-fill').style.transform = `scaleX(${Math.max(0, Math.min(1, left / st.lim))})`;
       $('pl-num').textContent = Math.ceil(Math.max(0, left));
       $('pl-timer').classList.toggle('low', left <= 5);
+    } else if (st && st.ph === 'sing') {
+      /* Full until the song stops and the clock starts. */
+      $('pl-fill').style.transform = 'scaleX(1)';
+      $('pl-num').textContent = st.lim;
+      $('pl-timer').classList.remove('low');
     } else if (st && st.ph === 'rv' && st.nx != null) {
       /* The same bar now runs down to the next song. */
       const left = (P.nextAt - now) / 1000;
@@ -2042,7 +2214,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const answered = !!st && st.ph === 'q' && ((P.ans && P.ans.r === st.r) || (st.got || []).includes(P.pid));
     const late = !!st && st.ph === 'q' && !answered && performance.now() > P.deadline;
     const waited = performance.now() - P.t0 > 7000;
-    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!P.tq].join('|') : 'none|' + waited;
+    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!P.tq, P.stopR === st.r].join('|') : 'none|' + waited;
     if (key === P.key) return;
     P.key = key;
     /* Where the answers sit now, so the page can be held still when things above them change. */
@@ -2061,7 +2233,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     big.className = 'big'; big.textContent = ''; sub.textContent = '';
     $('pl-q').hidden = true; hideBoards('pl-'); $('pl-timer').hidden = false;
     if (mine) P.score = mine[1]; else if (st && st.ph === 'lobby') P.score = 0;
-    const inGame = !!st && ['load', 'q', 'rv'].includes(st.ph);
+    const inGame = !!st && ['load', 'sing', 'q', 'rv'].includes(st.ph);
     $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `Song ${st.r + 1} of ${st.n}` : `Code ${P.code}`;
     $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' ? `${fmt(P.score)} pts` : '';
     const options = (live, picked) => {
@@ -2082,7 +2254,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const lyShow = (live, ans) => {
       box.textContent = '';
       $('pl-lyric-song').textContent = `${st.ly.t} \u00b7 ${st.ly.a}`;
-      paintLyric('pl-', st.ly, ans || '');
+      paintLyric('pl-', st.ly, ans || '', ans ? undefined : plLyT(st));
       const inp = $('pl-lyric-in'), id = `${st.r}|${st.ly.t}|${st.ly.vis}`;
       if (P.lyId !== id) { P.lyId = id; inp.value = P.ans && P.ans.r === st.r ? P.ans.txt || '' : ''; }
       if (inp.disabled !== !live) inp.disabled = !live;
@@ -2116,6 +2288,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     } else if (st.ph === 'q' && late) {
       big.textContent = 'Time\u2019s up'; big.classList.add('bad');
       if (st.ly) lyShow(false); else options(false, -1);
+    } else if (st.ly && st.ly.rows && (st.ph === 'sing' || (st.ph === 'q' && !P.tq))) {
+      big.textContent = 'Listen'; sub.textContent = 'Type the missing words when the song stops.';
+      lyShow(false);
     } else if (st.ph === 'q' && !P.tq) {
       big.textContent = 'Listen'; sub.textContent = st.ly ? 'The lyric appears when the song starts on your phone.' : 'The answers appear when the song starts on your phone.';
     } else if (st.ph === 'q') {
@@ -2362,13 +2537,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (P.blocked) { P.blocked = false; P.mute = false; } else P.mute = !P.mute;
     P.played = -1;
     if (P.mute) { clearTimeout(pStop); pAudio.pause(); }
-    else if (P.st && (P.st.ph === 'q' || P.st.ph === 'rv') && P.st.pv) {
+    else if (P.st && P.st.ph === 'q' && P.st.ly && P.st.ly.rows && P.st.pv) {
+      /* A timed lyric has stopped at its gap: nothing to hear until the answer. */
+      P.played = P.st.r; P.cutR = P.st.r;
+    } else if (P.st && ['sing', 'q', 'rv'].includes(P.st.ph) && P.st.pv) {
       /* Start from where the host's copy has got to since its last message. */
       P.played = P.st.r; playClipOnPhone(P.st, (performance.now() - P.seen) / 1000);
     } else if (P.pv) {
       /* Between songs: start and stop the loaded clip silently, so this tap lets the next one play. */
       pAudio.muted = true;
-      const done = () => { if (!(P && P.st && (P.st.ph === 'q' || P.st.ph === 'rv'))) pAudio.pause(); pAudio.muted = false; };
+      const done = () => { if (!(P && P.st && ['sing', 'q', 'rv'].includes(P.st.ph))) pAudio.pause(); pAudio.muted = false; };
       const p = pAudio.play();
       if (p && p.then) p.then(done, done); else done();
     } else unlockSound();
@@ -2382,7 +2560,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     wakeLock = null; if (H || P) stayAwake();
     if (P && performance.now() - P.seen > 4000) { P.kicked = performance.now(); P.net.kick(); }
   });
-  window.addEventListener('beforeunload', e => { if (H && ['load', 'q', 'rv'].includes(H.ph)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (H && ['load', 'sing', 'q', 'rv'].includes(H.ph)) { e.preventDefault(); e.returnValue = ''; } });
   {
     /* An invite link opens the join screen; a phone that reloads mid-game goes straight back in. */
     const q = new URLSearchParams(location.search);
