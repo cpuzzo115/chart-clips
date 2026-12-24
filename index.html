@@ -327,6 +327,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .vol b { min-width: 3.2em; text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
 #pl .vol { margin-top: auto; }
 .vol-test:not([hidden]) { display: block; margin: 8px auto 0; }
+.star:not([hidden]) { display: block; margin: 10px auto 0; }
+.star.on { background: var(--gold); border-color: var(--gold); color: #24143f; font-weight: 700; }
+.stars-box { margin-top: 22px; text-align: left; }
+.stars-box h3 { margin: 0 0 8px; font-size: 1.1rem; }
+.stars-box .end-actions { margin-bottom: 6px; }
+.stars-box .list li { align-items: center; }
+.stars-box .unstar { min-height: 34px; padding: 2px 12px; font-size: 1.1rem; line-height: 1; }
 #pl-sound { align-self: center; margin-top: 10px; }
 #pl-sound.need { background: var(--gold); border-color: var(--gold); color: #24143f; font-weight: 800; min-height: 52px; padding: 12px 22px; }
 
@@ -379,8 +386,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
           <option value="artist">The artist (no song title shown)</option>
         </select>
       </label>
-      <label class="field" data-src="charts"><span>From year</span><select id="from"></select></label>
-      <label class="field" data-src="charts"><span>To year</span><select id="to"></select></label>
+      <label class="field"><span>From year</span><select id="from"></select></label>
+      <label class="field"><span>To year</span><select id="to"></select></label>
       <label class="field" data-src="artist"><span>Songs per artist</span>
         <select id="atop">
           <option value="10">Top 10</option>
@@ -466,7 +473,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets follow Apple's popularity order. Version 19.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets follow Apple's popularity order. Version 20.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -529,11 +536,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="big" id="pl-big"></p>
     <p class="sub" id="pl-sub"></p>
   </div>
+  <button class="btn small star" id="pl-star" type="button" hidden></button>
   <div id="pl-q" hidden>
     <div class="timer" id="pl-timer" aria-hidden="true"><div class="timer-bar"><i id="pl-fill"></i></div><span id="pl-num"></span></div>
     <div class="options" id="pl-options"></div>
   </div>
   <ol class="board" id="pl-board" hidden></ol>
+  <section class="stars-box" id="pl-stars" hidden></section>
   <label class="vol" id="pl-vol" hidden><span>Song volume</span><input type="range" class="vol-range" min="0" max="300" step="10" value="100"><b class="vol-pct">100%</b></label>
   <button class="btn small vol-test" id="pl-test" type="button" hidden>Test sound</button>
   <button class="btn small" id="pl-sound" type="button" hidden>Sound on</button>
@@ -559,6 +568,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       <h2 id="ans-title"></h2>
       <p class="artist" id="ans-artist"></p>
       <p class="meta" id="ans-meta"></p>
+      <button class="btn small star" id="ans-star" type="button" hidden></button>
     </div>
   </div>
 
@@ -595,6 +605,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <button class="btn" id="home-btn" type="button">Change settings</button>
   </div>
   <ol class="list" id="end-list"></ol>
+  <section class="stars-box" id="end-stars" hidden></section>
 </main>
 
 <div class="toast" id="toast" role="status" hidden></div>
@@ -656,22 +667,37 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function randomCode() { const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c = ''; for (let i = 0; i < 4; i++) c += L[Math.floor(Math.random() * L.length)]; return c; }
 
   /* ---------- Settings ---------- */
-  const SETTING_IDS = ['from', 'to', 'top', 'clip', 'rounds', 'delay', 'limit', 'next', 'level', 'src', 'atop', 'guess'];
+  const SETTING_IDS = ['src', 'from', 'to', 'top', 'clip', 'rounds', 'delay', 'limit', 'next', 'level', 'atop', 'guess'];
+  /* The years the chosen source covers; From and To offer only those. */
+  function yearSpan(src) {
+    if (src === 'charts') return [FIRST_YEAR, LAST_YEAR];
+    const ys = (genreOf(src) ? genreSongs(genreOf(src)) : ASONGS.filter(s => src === 'all' || s.set === src)).map(s => s.y).filter(Boolean);
+    return ys.length ? [Math.min(...ys), Math.max(...ys)] : [FIRST_YEAR, LAST_YEAR];
+  }
+  let yearsFor = null;
+  function yearOptions() {
+    const src = $('src').value || 'charts';
+    if (src === yearsFor) return;
+    yearsFor = src;
+    const [lo, hi] = yearSpan(src);
+    for (const id of ['from', 'to']) {
+      const sel = $(id); sel.textContent = '';
+      for (let y = lo; y <= hi; y++) sel.add(new Option(y, y));
+    }
+    /* The charts open on 2005 onward; every other source opens on all its years. */
+    $('from').value = src === 'charts' ? Math.max(lo, 2005) : lo; $('to').value = hi;
+  }
   function fillYears() {
     for (const g of GENRES) {
       const ys = genreSongs(g).map(s => s.y).filter(Boolean);
-      $('src').add(new Option(`Genre: ${g}, top ${genreSongs(g).length}` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
+      $('src').add(new Option(`Genre: ${g}, ${genreSongs(g).length} songs` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
     }
     if (ARTISTS.length) {
       const sel = $('src');
       sel.add(new Option(`All ${ARTISTS.length} artists, mixed`, 'all'));
       for (const a of ARTISTS) sel.add(new Option(a, a));
     }
-    for (const id of ['from', 'to']) {
-      const sel = $(id);
-      for (let y = FIRST_YEAR; y <= LAST_YEAR; y++) sel.add(new Option(y, y));
-    }
-    $('from').value = Math.max(FIRST_YEAR, 2005); $('to').value = LAST_YEAR;
+    yearOptions();
   }
   function saveSettings() {
     try {
@@ -686,6 +712,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       /* Settings saved before the full top 50 was the default move up to it once. */
       if (id === 'top' && o.v !== 2) continue;
       if (o[id] != null && [...$(id).options].some(op => op.value === String(o[id]))) $(id).value = String(o[id]);
+      if (id === 'src') yearOptions();
     }
     if (['host', 'party'].includes(o.mode)) $('mode-' + o.mode).checked = true;
     if (typeof o.auto === 'boolean') $('auto').checked = o.auto;
@@ -715,12 +742,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function poolFor(c) {
     const seen = new Set(), out = [];
-    if (genreOf(c.src)) return genreSongs(genreOf(c.src));
+    const inYears = s => !s.y || (s.y >= c.from && s.y <= c.to);
+    if (genreOf(c.src)) return genreSongs(genreOf(c.src)).filter(inYears);
     if (c.src !== 'charts') {
       /* An artist's set, or all of them; a song two of the artists share is kept once. */
       for (const s of ASONGS) {
         const key = norm(s.t) + '|' + s.id;
-        if ((c.src !== 'all' && s.set !== c.src) || s.r > c.atop || seen.has(key) || seen.has(norm(s.t) + '|' + norm(s.a))) continue;
+        if ((c.src !== 'all' && s.set !== c.src) || s.r > c.atop || !inYears(s) || seen.has(key) || seen.has(norm(s.t) + '|' + norm(s.a))) continue;
         seen.add(key); seen.add(norm(s.t) + '|' + norm(s.a)); out.push(s);
       }
       return out;
@@ -734,6 +762,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function refreshHome() {
     /* Guessing the artist needs more than one artist in play. */
     if (mode() === 'host' && $('guess').value === 'artist' && !manyArtists($('src').value)) $('src').value = 'all';
+    yearOptions();
     const c = readCfg(), kind = c.src === 'charts' ? 'charts' : genreOf(c.src) ? 'genre' : 'artist';
     document.querySelectorAll('[data-for], [data-src]').forEach(el => {
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && el.dataset.src !== kind);
@@ -741,7 +770,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
     const n = poolFor(c).length;
     $('pool').textContent = SONGS.length
-      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) : kind === 'artist' ? (c.src === 'all' ? `all ${ARTISTS.length} artists` : c.src) : c.from === c.to ? c.from : c.from + ' to ' + c.to}.`
+      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? `all ${ARTISTS.length} artists` : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.`
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -836,6 +865,86 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const el = $('toast'); el.textContent = msg; el.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
   }
+
+  /* ---------- Starred songs: a list kept on this device, saved or shared from the end screen ---------- */
+  let STARS = [];
+  try { const a = JSON.parse(localStorage.getItem('chartclips.stars')); if (Array.isArray(a)) STARS = a.filter(x => x && x.t); } catch (e) {}
+  const starKey = s => s.id ? 'id' + s.id : norm(s.t) + '|' + norm(s.a);
+  const isStarred = s => STARS.some(x => starKey(x) === starKey(s));
+  function setStars(a) {
+    STARS = a.slice(-500);
+    try { localStorage.setItem('chartclips.stars', JSON.stringify(STARS)); } catch (e) { /* kept for this visit only */ }
+    renderStars();
+  }
+  function toggleStar(s) {
+    const k = starKey(s), a = STARS.slice(), i = a.findIndex(x => starKey(x) === k);
+    if (i >= 0) a.splice(i, 1); else a.push({ t: s.t, a: s.a, y: s.y || 0, id: s.id || 0 });
+    setStars(a);
+  }
+  /* The star buttons: one on the host screen's answer, one on the phone's. */
+  const starSong = { 'pl-star': null, 'ans-star': null };
+  function paintStar(id, song) {
+    const b = $(id); starSong[id] = song || null;
+    b.hidden = !song;
+    if (!song) return;
+    const on = isStarred(song);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    b.textContent = on ? '\u2605 Starred' : '\u2606 Star this song';
+  }
+  function starsText() {
+    return 'Chart Clips: starred songs\n\n' + STARS.map((s, i) =>
+      `${i + 1}. ${s.t} - ${s.a}` + (s.y ? ` (${s.y})` : '') + (s.id ? `\n   https://music.apple.com/us/song/${s.id}` : '')).join('\n') + '\n';
+  }
+  async function copyStars() {
+    try { await navigator.clipboard.writeText(starsText()); toast('List copied.'); }
+    catch (e) { toast('Could not copy on this device.'); }
+  }
+  async function saveStars() {
+    const text = starsText();
+    /* On a phone this opens the share sheet: Notes, Messages, Save to Files and so on. */
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Chart Clips: starred songs', text }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'chart-clips-starred-songs.txt';
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('Saved as a text file.');
+    } catch (e) { copyStars(); }
+  }
+  function renderStars() {
+    const atEnd = !!P && !!P.st && ['end', 'closed'].includes(P.st.ph);
+    for (const box of document.querySelectorAll('.stars-box')) {
+      box.textContent = '';
+      box.hidden = !STARS.length || (box.id === 'pl-stars' && !atEnd);
+      if (box.hidden) continue;
+      const h = document.createElement('h3'); h.textContent = `Your starred songs (${STARS.length})`;
+      const acts = document.createElement('div'); acts.className = 'end-actions';
+      const btn = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = label; b.addEventListener('click', fn); acts.append(b); return b; };
+      btn(navigator.share ? 'Save or share list' : 'Save list as a file', saveStars);
+      btn('Copy list', copyStars);
+      const clr = btn('Clear list', () => {
+        /* Two taps, so a slip does not wipe the list. */
+        if (clr.dataset.sure) { setStars([]); return; }
+        clr.dataset.sure = '1'; clr.textContent = 'Tap again to clear';
+        setTimeout(() => { delete clr.dataset.sure; clr.textContent = 'Clear list'; }, 3000);
+      });
+      const list = document.createElement('ol'); list.className = 'list';
+      for (const s of STARS) {
+        const li = document.createElement('li');
+        const y = document.createElement('span'); y.className = 'yr'; y.textContent = s.y || '';
+        const m = document.createElement('span'); m.textContent = s.t;
+        const w = document.createElement('span'); w.className = 'who'; w.textContent = s.a; m.append(w);
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'btn small unstar'; x.textContent = '\u00d7';
+        x.setAttribute('aria-label', `Remove ${s.t} from the list`);
+        x.addEventListener('click', () => toggleStar(s));
+        li.append(y, m, x); list.append(li);
+      }
+      box.append(h, acts, list);
+    }
+  }
   function tryPlay() {
     $('tap').hidden = true;
     const p = audio.play();
@@ -909,7 +1018,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 
   /* ---------- Round flow ---------- */
   function clearTimers() { clearInterval(tickTimer); clearInterval(countTimer); clearInterval(quizTimer); clearTimeout(autoTimer); tickTimer = countTimer = quizTimer = autoTimer = 0; }
-  function showView(id) { stopTest(); for (const v of ['home', 'play', 'end', 'lobby', 'join', 'pl']) $(v).hidden = v !== id; window.scrollTo(0, 0); }
+  function showView(id) { stopTest(); renderStars(); for (const v of ['home', 'play', 'end', 'lobby', 'join', 'pl']) $(v).hidden = v !== id; window.scrollTo(0, 0); }
   function stayAwake() { if (navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(w => { wakeLock = w; }).catch(() => {}); }
 
   function startGame(nextSet) {
@@ -944,7 +1053,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('count').textContent = `Song ${idx + 1} of ${rounds.length}`;
     $('disc').classList.remove('revealed', 'playing');
     $('art').hidden = true; $('art').removeAttribute('src'); $('qmark').hidden = false;
-    $('ans-title').textContent = ''; $('ans-artist').textContent = ''; $('ans-meta').textContent = '';
+    $('ans-title').textContent = ''; $('ans-artist').textContent = ''; $('ans-meta').textContent = ''; paintStar('ans-star', null);
     setProgress(0); setStatus('Loading clip');
     const last = idx === rounds.length - 1;
     if (cfg.mode === 'party') {
@@ -1357,7 +1466,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       st.top = all.slice(0, 5).map(x => [x.p.name, x.p.score, x.rank]);
     }
     if (H.ph === 'rv' && H.nextEnd) { st.nx = Math.max(0, Math.round(H.nextEnd - performance.now())); st.nxl = cfg.next; }
-    if (cur && H.ph === 'rv') { st.ok = cur.options.indexOf(cur.song); st.song = [cur.song.t, cur.song.a, cur.song.y, cur.song.r]; }
+    if (cur && H.ph === 'rv') { st.ok = cur.options.indexOf(cur.song); st.song = [cur.song.t, cur.song.a, cur.song.y, cur.song.r, cur.song.id]; }
     H.net.send(st);
   }
   function hostPing() { if (H && !H.pingT) H.pingT = setTimeout(hostBroadcast, 150); }
@@ -1576,6 +1685,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('pl-test').hidden = snd.hidden || st.ph !== 'lobby';
     snd.textContent = P.blocked ? 'Tap to hear the song' : P.mute ? 'Sound is off. Tap to turn on' : 'Sound is on. Tap to mute';
     snd.classList.toggle('need', !!P.blocked);
+    paintStar('pl-star', st && st.ph === 'rv' && P.in && st.song ? { t: st.song[0], a: st.song[1], y: st.song[2], id: st.song[4] || 0 } : null);
+    renderStars();
     const big = $('pl-big'), sub = $('pl-sub'), box = $('pl-options');
     big.className = 'big'; big.textContent = ''; sub.textContent = '';
     $('pl-q').hidden = true; $('pl-board').hidden = true; $('pl-timer').hidden = false;
@@ -1644,7 +1755,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.genre ? `No. ${s.r} of the ${s.genre} top ${genreSongs(s.genre).length}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${s.set}\u2019s top ${ASONGS.filter(x => x.set === s.set).length}` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.genre ? `No. ${s.r} of ${genreSongs(s.genre).length} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${s.set}\u2019s top ${ASONGS.filter(x => x.set === s.set).length}` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.id) {
       meta.append(' \u00b7 ');
       const a = document.createElement('a');
@@ -1658,6 +1769,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       img.src = s.art.replace('100x100bb', '400x400bb');
     }
     $('disc').classList.add('revealed');
+    paintStar('ans-star', s);
   }
 
   function reveal() {
@@ -1800,6 +1912,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     refreshHome(); saveSettings();
   });
   $('start').addEventListener('click', () => { if (mode() === 'host') openLobby(); else startGame(false); });
+  for (const id of ['pl-star', 'ans-star']) $(id).addEventListener('click', () => { const s = starSong[id]; if (s) { toggleStar(s); paintStar(id, s); } });
   $('again').addEventListener('click', () => startGame(true));
   $('home-btn').addEventListener('click', () => { closeLobby(); showView('home'); refreshHome(); });
   $('lobby-start').addEventListener('click', () => { if (H && H.players.size) startGame(false); });
