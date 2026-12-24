@@ -405,7 +405,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
           <option value="9999" selected>Every song</option>
         </select>
       </label>
-      <label class="field" data-src="charts"><span>Songs per year</span>
+      <label class="field" data-src="charts genre"><span>Songs per year</span>
         <select id="top">
           <option value="5">Top 5</option>
           <option value="10">Top 10</option>
@@ -480,7 +480,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Version 25.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Version 26.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -766,7 +766,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function poolFor(c) {
     const seen = new Set(), out = [];
     const inYears = s => !s.y || (s.y >= c.from && s.y <= c.to);
-    if (genreOf(c.src)) return genreSongs(genreOf(c.src)).filter(inYears);
+    if (genreOf(c.src)) {
+      /* A genre is ranked year by year, like the charts; a song listed in two years is kept once. */
+      for (const s of genreSongs(genreOf(c.src))) {
+        if (s.r > c.top || !inYears(s) || seen.has(s.k)) continue;
+        seen.add(s.k); out.push(s);
+      }
+      return out;
+    }
     if (c.src !== 'charts') {
       /* An artist's set, or all of them; a song two of the artists share is kept once. */
       for (const s of ASONGS) {
@@ -796,7 +803,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     yearOptions();
     const c = readCfg(), kind = c.src === 'charts' ? 'charts' : genreOf(c.src) ? 'genre' : 'artist';
     document.querySelectorAll('[data-for], [data-src]').forEach(el => {
-      el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && el.dataset.src !== kind);
+      el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind));
     });
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
     const n = poolFor(c).length;
@@ -840,7 +847,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const titles = new Set([norm(song.t)]), near = [], far = [];
       for (const x of shuffle(genreSongs(song.genre), rng)) {
         if (titles.has(norm(x.t))) continue;
-        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= 5 ? near : far).push(x);
+        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= 2 ? near : far).push(x);
       }
       return shuffle([song, ...near.concat(far).slice(0, 3)], rng);
     }
@@ -865,7 +872,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
        Songs this device has already played wait until the rest have had a turn, so a new
        game does not bring the same ones back. */
     const rng = mulberry32(hashSeed([c.code, setNo, c.from, c.to, c.top, c.level, c.src, c.atop, c.guess].join('|')));
-    const span = Math.max(1, (c.src === 'charts' ? c.top : genreOf(c.src) ? genreSongs(genreOf(c.src)).length : c.atop) - 1);
+    const span = Math.max(1, (c.src === 'charts' || genreOf(c.src) ? c.top : c.atop) - 1);
     /* An artist's list runs as deep as that artist has songs, so each is measured against its own length. */
     const spanOf = s => s.set ? Math.max(1, Math.min(c.atop, ASIZE[s.set]) - 1) : span;
     const weight = s => { const p = Math.min(1, (s.r - 1) / spanOf(s)); const b = LEVELS[c.level] ? LEVELS[c.level][0] : 1; return c.level < 3 ? Math.pow(b, 1 - p) : c.level > 3 ? Math.pow(b, p) : 1; };
@@ -1819,7 +1826,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.genre ? `No. ${s.r} of ${genreSongs(s.genre).length} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.id) {
       meta.append(' \u00b7 ');
       const a = document.createElement('a');
