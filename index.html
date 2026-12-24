@@ -509,7 +509,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 34.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 35.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -862,10 +862,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     });
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
     let pool = poolFor(c);
-    if (c.guess === 'lyric') { if (!window.LYRIC_SYNC) syncLoad().then(refreshHome); pool = lyricPool(pool); }
+    let lyNote = '';
+    if (c.guess === 'lyric') {
+      if (!window.LYRIC_SYNC) syncLoad().then(refreshHome);
+      const all = pool.length, timed = pool.filter(syncOf).length;
+      pool = lyricPool(pool, c.rounds);
+      lyNote = pool.length < all || timed === all ? ' A lyric game uses the songs whose words have been timed to the clip.'
+        : timed ? ` The song stops at the missing words in ${timed} of them so far, and those come up first; in the rest the line is shown while the song plays.`
+        : ' None of these has been timed to the clip yet, so the line is shown while the song plays.';
+    }
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + (c.guess === 'lyric' ? ' A lyric game uses the songs whose words have been timed to the clip.' : '')
+      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -950,7 +958,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* Every song in play can come up; how likely each is depends on the difficulty dial
        and on whether this device has played it before (see LEVELS). */
     const rng = mulberry32(hashSeed([c.code, setNo, c.from, c.to, c.top, c.level, c.src, c.atop, c.guess].join('|')));
-    const inPlay = c.guess === 'lyric' ? lyricPool(poolFor(c)) : poolFor(c), score = popScores(inPlay, c);
+    const inPlay = c.guess === 'lyric' ? lyricPool(poolFor(c), c.rounds) : poolFor(c), score = popScores(inPlay, c);
     const [lean, , back] = LEVELS[c.level] || LEVELS[3];
     const when = new Map(playedList().map((k, i) => [k, i]));
     const some = c.rounds !== 'all';
@@ -966,6 +974,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         const old = pool.filter(s => when.has(s.k)).sort((a, b) => when.get(a.k) - when.get(b.k));
         order = fresh.concat(old);
       }
+      /* In a lyric game the songs timed to the clip go first; the others only make up the number. */
+      if (c.guess === 'lyric') order = order.filter(syncOf).concat(order.filter(s => !syncOf(s)));
       const n = Math.min(c.rounds, pool.length);
       picks = shuffle(order.slice(0, n), rng);
       spare = order.slice(n);
@@ -1093,8 +1103,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     return syncP;
   }
   const syncOf = s => (s.id && window.LYRIC_SYNC && window.LYRIC_SYNC[s.id]) || '';
-  /* A lyric game keeps to the songs that are timed; with none of them in play it falls back to the rest. */
-  const lyricPool = pool => { const t = pool.filter(syncOf); return t.length ? t : pool; };
+  /* A lyric game keeps to the songs that are timed when there are enough of them for the
+     game asked for (20 for a game of every song); otherwise every song is in play. */
+  const lyricPool = (pool, rounds) => { const t = pool.filter(syncOf); return t.length >= Math.min(rounds === 'all' ? 20 : +rounds || 20, pool.length) ? t : pool; };
   /* A timed line for a clip: the words before the gap with the moment each is sung, up to
      three lines of run-up, and the moment to stop the song. Null when the words on file
      no longer match the timing. Throws when the service cannot be reached. */
