@@ -278,6 +278,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .board li i { font-style: normal; font-weight: 600; color: var(--gold); }
 .board li.me { border-color: var(--gold); }
 .board li.zero { opacity: .6; }
+.opt.picked { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; opacity: 1; }
 .board-title { margin: 10px 0 6px; text-align: center; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 
 #play.host { max-width: 1200px; --disc: clamp(120px, 22vh, 300px); gap: 12px; }
@@ -395,8 +396,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
           <option value="10">Top 10</option>
           <option value="20">Top 20</option>
           <option value="40">Top 40</option>
-          <option value="60">Top 60</option>
-          <option value="80" selected>Top 80 (all)</option>
+          <option value="80">Top 80</option>
+          <option value="150">Top 150</option>
+          <option value="9999" selected>Every song</option>
         </select>
       </label>
       <label class="field" data-src="charts"><span>Songs per year</span>
@@ -475,7 +477,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets follow Apple's popularity order. Version 21.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Version 22.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -589,11 +591,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   <div id="quiz-ui" hidden>
     <div class="timer" id="timer" aria-hidden="true"><div class="timer-bar"><i id="timer-fill"></i></div><span id="timer-num">20</span></div>
     <p class="feedback" id="feedback" aria-live="polite"></p>
+    <div class="options" id="options"></div>
     <p class="board-title" id="round-title" hidden>This song</p>
     <ol class="board" id="round" hidden></ol>
     <p class="board-title" id="board-title" hidden>Top 3 overall</p>
     <ol class="board" id="board" hidden></ol>
-    <div class="options" id="options"></div>
     <div class="controls" style="margin-top:14px">
       <button class="btn" id="qreplay" type="button">Replay clip</button>
       <button class="btn primary" id="qnext" type="button" hidden>Next song</button>
@@ -646,7 +648,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     s.k = 'artist|' + norm(s.set) + '|' + norm(s.t);
     return s;
   });
-  const ARTISTS = [...new Set(ASONGS.map(s => s.set))];
+  /* Whatever artists are in artists.js, in A to Z order; nothing else in the page names or counts them. */
+  const ARTISTS = [...new Set(ASONGS.map(s => s.set))].sort((a, b) => a.localeCompare(b));
+  const ASIZE = {}; for (const s of ASONGS) ASIZE[s.set] = (ASIZE[s.set] || 0) + 1;
   /* Genre sets: [genre, rank, title, artist, trackId, previewUrl, artUrl, year]. Chosen by src "genre:NAME". */
   const GSONGS = (window.GENRE_SONGS || []).map(a => {
     const s = { genre: a[0], r: a[1], t: a[2], a: a[3], id: a[4] || 0, pv: a[5] || '', art: a[6] || '', y: a[7] || 0 };
@@ -696,20 +700,24 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('from').value = src === 'charts' ? Math.max(lo, 2005) : lo; $('to').value = hi;
   }
   function fillYears() {
-    for (const g of GENRES) {
-      const ys = genreSongs(g).map(s => s.y).filter(Boolean);
-      $('src').add(new Option(`Genre: ${g}, ${genreSongs(g).length} songs` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
+    const group = label => { const g = document.createElement('optgroup'); g.label = label; $('src').append(g); return g; };
+    if (GENRES.length) {
+      const gg = group('Genres');
+      for (const g of GENRES) {
+        const ys = genreSongs(g).map(s => s.y).filter(Boolean);
+        gg.append(new Option(`${g}, ${genreSongs(g).length} songs` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
+      }
     }
     if (ARTISTS.length) {
-      const sel = $('src');
-      sel.add(new Option(`All ${ARTISTS.length} artists, mixed`, 'all'));
-      for (const a of ARTISTS) sel.add(new Option(a, a));
+      const ag = group('Artists');
+      if (ARTISTS.length > 1) ag.append(new Option('All artists, mixed', 'all'));
+      for (const a of ARTISTS) ag.append(new Option(`${a}, ${ASIZE[a]} songs`, a));
     }
     yearOptions();
   }
   function saveSettings() {
     try {
-      const o = { v: 2, mode: mode(), auto: $('auto').checked, artist: $('artist').checked, phones: $('phones').checked };
+      const o = { v: 3, mode: mode(), auto: $('auto').checked, artist: $('artist').checked, phones: $('phones').checked };
       for (const id of SETTING_IDS) o[id] = $(id).value;
       localStorage.setItem('chartclips.settings', JSON.stringify(o));
     } catch (e) { /* storage may be unavailable; the game works without it */ }
@@ -718,7 +726,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!o) return;
     for (const id of SETTING_IDS) {
       /* Settings saved before the full top 50 was the default move up to it once. */
-      if (id === 'top' && o.v !== 2) continue;
+      if (id === 'top' && !(o.v >= 2)) continue;
+      /* Likewise for artists, now that each one has every song. */
+      if (id === 'atop' && !(o.v >= 3)) continue;
       if (o[id] != null && [...$(id).options].some(op => op.value === String(o[id]))) $(id).value = String(o[id]);
       if (id === 'src') yearOptions();
     }
@@ -778,7 +788,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
     const n = poolFor(c).length;
     $('pool').textContent = SONGS.length
-      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? `all ${ARTISTS.length} artists` : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.`
+      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.`
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -803,7 +813,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (song.set) {
       /* Wrong answers are other songs by the same artist. */
       const titles = new Set([norm(song.t)]), out = [];
-      for (const x of shuffle(ASONGS.filter(x => x.set === song.set), rng)) {
+      /* They come from the same slice of the list that is in play, so a top 20 game is not given away by deep cuts. */
+      const mates = ASONGS.filter(x => x.set === song.set), inPlay = mates.filter(x => x.r <= Math.max(c.atop, song.r));
+      for (const x of shuffle(inPlay.length > 8 ? inPlay : mates, rng)) {
         if (titles.has(norm(x.t))) continue;
         titles.add(norm(x.t)); out.push(x);
         if (out.length === 3) break;
@@ -840,7 +852,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
        game does not bring the same ones back. */
     const rng = mulberry32(hashSeed([c.code, setNo, c.from, c.to, c.top, c.level, c.src, c.atop, c.guess].join('|')));
     const span = Math.max(1, (c.src === 'charts' ? c.top : genreOf(c.src) ? genreSongs(genreOf(c.src)).length : c.atop) - 1);
-    const weight = s => { const p = Math.min(1, (s.r - 1) / span); return c.level === 'easy' ? 5 - 4 * p : c.level === 'hard' ? 1 + 4 * p : 1; };
+    /* An artist's list runs as deep as that artist has songs, so each is measured against its own length. */
+    const spanOf = s => s.set ? Math.max(1, Math.min(c.atop, ASIZE[s.set]) - 1) : span;
+    const weight = s => { const p = Math.min(1, (s.r - 1) / spanOf(s)); return c.level === 'easy' ? 5 - 4 * p : c.level === 'hard' ? 1 + 4 * p : 1; };
     /* A weighted shuffle: each song draws a number that tends higher the heavier it is. */
     const pool = poolFor(c).map(s => ({ s, key: Math.pow(rng(), 1 / weight(s)) })).sort((a, b) => b.key - a.key).map(x => x.s);
     let picks = pool;
@@ -1434,6 +1448,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const roundScores = () => [...H.players.values()].map(p => [p.name, p.last]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   function hostReveal() {
     if (!H || H.ph !== 'q' || !cur) return;
+    /* A host who is playing keeps their eyes on the answers, so those stay where they are. */
+    const heldY = H.players.has('host') ? $('options').getBoundingClientRect().top : null;
     clearInterval(quizTimer); quizTimer = 0;
     const ok = cur.options.indexOf(cur.song);
     for (const [pid, p] of H.players) {
@@ -1455,6 +1471,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('qreplay').hidden = true; $('qnext').hidden = false;
     $('qnext').focus({ preventScroll: true });
     if (cfg.next > 0) nextCountdown();
+    if (heldY != null) window.scrollBy(0, $('options').getBoundingClientRect().top - heldY);
     hostBroadcast();
   }
   /* After the answer, a bar runs down to the next song, so the room knows when to hush. */
@@ -1702,6 +1719,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!P.tq].join('|') : 'none|' + waited;
     if (key === P.key) return;
     P.key = key;
+    /* Where the answers sit now, so the page can be held still when things above them change. */
+    const box = $('pl-options'), heldY = !$('pl-q').hidden && box.firstChild ? box.getBoundingClientRect().top : null, heldR = P.drawn;
     const snd = $('pl-sound');
     snd.hidden = !(st && st.snd && st.ph !== 'closed');
     $('pl-vol').hidden = snd.hidden;
@@ -1710,20 +1729,21 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     snd.classList.toggle('need', !!P.blocked);
     paintStar('pl-star', st && st.ph === 'rv' && P.in && st.song ? { t: st.song[0], a: st.song[1], y: st.song[2], id: st.song[4] || 0 } : null);
     renderStars();
-    const big = $('pl-big'), sub = $('pl-sub'), box = $('pl-options');
+    const big = $('pl-big'), sub = $('pl-sub');
     big.className = 'big'; big.textContent = ''; sub.textContent = '';
     $('pl-q').hidden = true; hideBoards('pl-'); $('pl-timer').hidden = false;
     if (mine) P.score = mine[1]; else if (st && st.ph === 'lobby') P.score = 0;
     const inGame = !!st && ['load', 'q', 'rv'].includes(st.ph);
     $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `Song ${st.r + 1} of ${st.n}` : `Code ${P.code}`;
     $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' ? `${fmt(P.score)} pts` : '';
-    const options = live => {
+    const options = (live, picked) => {
       box.textContent = '';
       (st.o || []).forEach((o, i) => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'opt';
         const t = document.createElement('b'); t.textContent = o[0]; b.append(t);
         if (o[1]) { const a = document.createElement('span'); a.textContent = o[1]; b.append(a); }
         if (live) b.addEventListener('click', () => playerAnswer(i));
+        else if (picked !== undefined) { b.disabled = true; b.classList.add(i === picked ? 'picked' : 'dim'); }
         else { b.disabled = true; b.classList.add(i === st.ok ? 'right' : mine && i === mine[3] ? 'wrong' : 'dim'); }
         box.append(b);
       });
@@ -1746,8 +1766,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       big.textContent = 'Locked in';
       const c = P.ans && P.ans.r === st.r ? st.o[P.ans.c] : null;
       sub.textContent = (c ? `You picked ${c[0]}. ` : '') + 'Waiting for the others.';
+      options(false, c ? P.ans.c : -1);
     } else if (st.ph === 'q' && late) {
       big.textContent = 'Time\u2019s up'; big.classList.add('bad');
+      options(false, -1);
     } else if (st.ph === 'q' && !P.tq) {
       big.textContent = 'Listen'; sub.textContent = 'The answers appear when the song starts on your phone.';
     } else if (st.ph === 'q') {
@@ -1772,6 +1794,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       }
       board.hidden = false;
     }
+    /* Same song, answers still showing: scroll by however far they moved, so a tap never
+       throws the page somewhere else and the green or red lands where the player is looking. */
+    P.drawn = st ? st.r : -1;
+    if (heldY != null && heldR === P.drawn && !$('pl-q').hidden && box.firstChild) window.scrollBy(0, box.getBoundingClientRect().top - heldY);
   }
 
   function showAnswer() {
@@ -1779,7 +1805,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.genre ? `No. ${s.r} of ${genreSongs(s.genre).length} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${s.set}\u2019s top ${ASONGS.filter(x => x.set === s.set).length}` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.genre ? `No. ${s.r} of ${genreSongs(s.genre).length} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.id) {
       meta.append(' \u00b7 ');
       const a = document.createElement('a');
