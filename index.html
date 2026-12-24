@@ -277,6 +277,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .board li b { font-weight: 600; }
 .board li i { font-style: normal; font-weight: 600; color: var(--gold); }
 .board li.me { border-color: var(--gold); }
+.board li.zero { opacity: .6; }
+.board-title { margin: 10px 0 6px; text-align: center; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 
 #play.host { max-width: 1200px; --disc: clamp(120px, 22vh, 300px); gap: 12px; }
 #play.host .stage { gap: 10px; }
@@ -473,7 +475,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets follow Apple's popularity order. Version 20.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets follow Apple's popularity order. Version 21.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -541,6 +543,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <div class="timer" id="pl-timer" aria-hidden="true"><div class="timer-bar"><i id="pl-fill"></i></div><span id="pl-num"></span></div>
     <div class="options" id="pl-options"></div>
   </div>
+  <p class="board-title" id="pl-round-title" hidden>This song</p>
+  <ol class="board" id="pl-round" hidden></ol>
+  <p class="board-title" id="pl-board-title" hidden>Top 3 overall</p>
   <ol class="board" id="pl-board" hidden></ol>
   <section class="stars-box" id="pl-stars" hidden></section>
   <label class="vol" id="pl-vol" hidden><span>Song volume</span><input type="range" class="vol-range" min="0" max="300" step="10" value="100"><b class="vol-pct">100%</b></label>
@@ -584,6 +589,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   <div id="quiz-ui" hidden>
     <div class="timer" id="timer" aria-hidden="true"><div class="timer-bar"><i id="timer-fill"></i></div><span id="timer-num">20</span></div>
     <p class="feedback" id="feedback" aria-live="polite"></p>
+    <p class="board-title" id="round-title" hidden>This song</p>
+    <ol class="board" id="round" hidden></ol>
+    <p class="board-title" id="board-title" hidden>Top 3 overall</p>
     <ol class="board" id="board" hidden></ol>
     <div class="options" id="options"></div>
     <div class="controls" style="margin-top:14px">
@@ -1063,7 +1071,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       $('feedback').textContent = ''; $('feedback').className = 'feedback';
       $('qnext').hidden = true; $('qnext').textContent = last ? (cfg.mode === 'host' ? 'Final scores' : 'See your score') : 'Next song';
       $('qreplay').hidden = false;
-      $('board').hidden = true; $('timer').hidden = false;
+      hideBoards(''); $('timer').hidden = false;
       setTimer(cfg.limit);
       renderOptions();
       if (cfg.mode === 'host') { H.ph = 'load'; H.got = new Map(); H.nextEnd = 0; hostBroadcast(); }
@@ -1406,30 +1414,44 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     li.append(`${rank}.`, b, i);
     return li;
   }
+  /* After each answer: what every player scored on that song, then the three leaders overall. */
+  const BOARD_IDS = ['round-title', 'round', 'board-title', 'board'];
+  function hideBoards(pre) { for (const id of BOARD_IDS) $(pre + id).hidden = true; }
+  function paintBoards(pre, round, top, me) {
+    const rb = $(pre + 'round'), ob = $(pre + 'board');
+    rb.textContent = ''; ob.textContent = '';
+    for (const [name, pts] of round) {
+      const li = document.createElement('li');
+      const b = document.createElement('b'); b.textContent = name;
+      const i = document.createElement('i'); i.textContent = pts > 0 ? '+' + fmt(pts) : '0';
+      if (!pts) li.classList.add('zero');
+      if (me != null && name === me) li.classList.add('me');
+      li.append(`${1 + round.filter(x => x[1] > pts).length}.`, b, i); rb.append(li);
+    }
+    for (const t of top.slice(0, 3)) { const li = boardItem(t[2], t[0], t[1]); if (me != null && t[0] === me) li.classList.add('me'); ob.append(li); }
+    for (const id of BOARD_IDS) $(pre + id).hidden = false;
+  }
+  const roundScores = () => [...H.players.values()].map(p => [p.name, p.last]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   function hostReveal() {
     if (!H || H.ph !== 'q' || !cur) return;
     clearInterval(quizTimer); quizTimer = 0;
     const ok = cur.options.indexOf(cur.song);
-    let nRight = 0, fastest = null;
     for (const [pid, p] of H.players) {
       const g = H.got.get(pid), right = !!g && g.c === ok;
       p.c = g ? g.c : -1;
       p.last = right ? speedPoints(g.secs) : 0;
       p.score += p.last;
-      if (right) { p.hits++; nRight++; if (!fastest || g.secs < fastest.secs) fastest = { name: p.name, secs: g.secs }; }
+      if (right) p.hits++;
     }
     H.ph = 'rv'; phase = 'revealed';
     results.push({ song: cur.song });
     const mine = H.players.has('host') ? H.players.get('host').c : -1;
     cur.options.forEach((o, j) => $('opt-' + j).classList.add(j === ok ? 'right' : j === mine ? 'wrong' : 'dim'));
-    const fb = $('feedback');
-    fb.textContent = `${nRight} of ${H.players.size} got it` + (fastest ? ` \u00b7 fastest: ${fastest.name}, ${fastest.secs.toFixed(1)} s` : '');
-    fb.className = 'feedback ' + (nRight ? 'good' : 'bad');
+    $('feedback').textContent = '';
     setStatus('It was');
     showAnswer();
-    const board = $('board'); board.textContent = '';
-    for (const x of standings().slice(0, 5)) board.append(boardItem(x.rank, x.p.name, x.p.score));
-    board.hidden = false; $('timer').hidden = true;
+    paintBoards('', roundScores(), standings().map(x => [x.p.name, x.p.score, x.rank]), null);
+    $('timer').hidden = true;
     $('qreplay').hidden = true; $('qnext').hidden = false;
     $('qnext').focus({ preventScroll: true });
     if (cfg.next > 0) nextCountdown();
@@ -1464,6 +1486,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const all = standings(); st.res = {};
       for (const x of all) st.res[x.pid] = [x.p.last, x.p.score, x.rank, x.p.c];
       st.top = all.slice(0, 5).map(x => [x.p.name, x.p.score, x.rank]);
+      if (H.ph === 'rv') st.rd = roundScores();
     }
     if (H.ph === 'rv' && H.nextEnd) { st.nx = Math.max(0, Math.round(H.nextEnd - performance.now())); st.nxl = cfg.next; }
     if (cur && H.ph === 'rv') { st.ok = cur.options.indexOf(cur.song); st.song = [cur.song.t, cur.song.a, cur.song.y, cur.song.r, cur.song.id]; }
@@ -1689,7 +1712,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     renderStars();
     const big = $('pl-big'), sub = $('pl-sub'), box = $('pl-options');
     big.className = 'big'; big.textContent = ''; sub.textContent = '';
-    $('pl-q').hidden = true; $('pl-board').hidden = true; $('pl-timer').hidden = false;
+    $('pl-q').hidden = true; hideBoards('pl-'); $('pl-timer').hidden = false;
     if (mine) P.score = mine[1]; else if (st && st.ph === 'lobby') P.score = 0;
     const inGame = !!st && ['load', 'q', 'rv'].includes(st.ph);
     $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `Song ${st.r + 1} of ${st.n}` : `Code ${P.code}`;
@@ -1737,6 +1760,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : ' Next song when the bar runs out.') : '');
       $('pl-timer').hidden = st.nx == null;
       options(false);
+      if (st.rd) paintBoards('pl-', st.rd, st.top || [], P.name);
     } else if (st.ph === 'end') {
       big.textContent = mine ? `You finished ${ord(mine[2])}` : 'Game over';
       sub.textContent = (mine ? `${fmt(mine[1])} points. ` : '') + 'Stay here if the host is starting another game.';
