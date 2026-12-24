@@ -466,7 +466,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets follow Apple's popularity order. Version 18.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets follow Apple's popularity order. Version 19.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -603,6 +603,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <script src="songs-old.js"></script>
 <script src="songs.js"></script>
 <script src="artists.js"></script>
+<script src="genres.js"></script>
 <script>
 (() => {
   'use strict';
@@ -627,6 +628,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     return s;
   });
   const ARTISTS = [...new Set(ASONGS.map(s => s.set))];
+  /* Genre sets: [genre, rank, title, artist, trackId, previewUrl, artUrl, year]. Chosen by src "genre:NAME". */
+  const GSONGS = (window.GENRE_SONGS || []).map(a => {
+    const s = { genre: a[0], r: a[1], t: a[2], a: a[3], id: a[4] || 0, pv: a[5] || '', art: a[6] || '', y: a[7] || 0 };
+    s.k = 'genre|' + norm(s.genre) + '|' + norm(s.t) + '|' + norm(primary(s.a));
+    return s;
+  });
+  const GENRES = [...new Set(GSONGS.map(s => s.genre))];
+  const genreOf = src => String(src).startsWith('genre:') ? String(src).slice(6) : '';
+  const genreSongs = g => GSONGS.filter(s => s.genre === g);
+  /* Sources where each song has its own artist, so players can guess the artist. */
+  const manyArtists = src => src === 'charts' || src === 'all' || !!genreOf(src);
   /* What a song is called when players guess the artist. */
   const who = s => s.set || s.a;
 
@@ -646,6 +658,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   /* ---------- Settings ---------- */
   const SETTING_IDS = ['from', 'to', 'top', 'clip', 'rounds', 'delay', 'limit', 'next', 'level', 'src', 'atop', 'guess'];
   function fillYears() {
+    for (const g of GENRES) {
+      const ys = genreSongs(g).map(s => s.y).filter(Boolean);
+      $('src').add(new Option(`Genre: ${g}, top ${genreSongs(g).length}` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
+    }
     if (ARTISTS.length) {
       const sel = $('src');
       sel.add(new Option(`All ${ARTISTS.length} artists, mixed`, 'all'));
@@ -689,7 +705,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const guess = mode() === 'host' && $('guess').value === 'artist' ? 'artist' : 'song';
     let src = $('src').value || 'charts';
     /* One artist's songs all have the same answer, so guessing the artist mixes them all. */
-    if (guess === 'artist' && src !== 'charts') src = 'all';
+    if (guess === 'artist' && !manyArtists(src)) src = 'all';
     return {
       src, guess, atop: +$('atop').value,
       mode: mode(), from, to, top: +$('top').value, clip: +$('clip').value,
@@ -699,6 +715,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function poolFor(c) {
     const seen = new Set(), out = [];
+    if (genreOf(c.src)) return genreSongs(genreOf(c.src));
     if (c.src !== 'charts') {
       /* An artist's set, or all of them; a song two of the artists share is kept once. */
       for (const s of ASONGS) {
@@ -716,15 +733,15 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function refreshHome() {
     /* Guessing the artist needs more than one artist in play. */
-    if (mode() === 'host' && $('guess').value === 'artist' && !['charts', 'all'].includes($('src').value)) $('src').value = 'all';
-    const c = readCfg(), kind = c.src === 'charts' ? 'charts' : 'artist';
+    if (mode() === 'host' && $('guess').value === 'artist' && !manyArtists($('src').value)) $('src').value = 'all';
+    const c = readCfg(), kind = c.src === 'charts' ? 'charts' : genreOf(c.src) ? 'genre' : 'artist';
     document.querySelectorAll('[data-for], [data-src]').forEach(el => {
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && el.dataset.src !== kind);
     });
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
     const n = poolFor(c).length;
     $('pool').textContent = SONGS.length
-      ? `${n} songs in play, ${kind === 'artist' ? (c.src === 'all' ? `all ${ARTISTS.length} artists` : c.src) : c.from === c.to ? c.from : c.from + ' to ' + c.to}.`
+      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) : kind === 'artist' ? (c.src === 'all' ? `all ${ARTISTS.length} artists` : c.src) : c.from === c.to ? c.from : c.from + ' to ' + c.to}.`
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -737,7 +754,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
          this song's artist, so there is only one right answer. */
       const credit = ' ' + norm(song.a) + ' ', mine = norm(song.set || primary(song.a));
       const names = new Set([mine]), out = [];
-      const base = song.set ? ASONGS : SONGS.filter(x => Math.abs(x.y - song.y) <= 3);
+      const base = song.set ? ASONGS : song.genre ? genreSongs(song.genre) : SONGS.filter(x => Math.abs(x.y - song.y) <= 3);
       for (const x of shuffle(base.slice(), rng)) {
         const name = norm(x.set || primary(x.a));
         if (names.has(name) || credit.includes(' ' + name + ' ') || (' ' + norm(x.a) + ' ').includes(' ' + mine + ' ')) continue;
@@ -755,6 +772,15 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         if (out.length === 3) break;
       }
       return shuffle([song, ...out], rng);
+    }
+    if (song.genre) {
+      /* Wrong answers are other songs of the genre, from about the same years when there are enough. */
+      const titles = new Set([norm(song.t)]), near = [], far = [];
+      for (const x of shuffle(genreSongs(song.genre), rng)) {
+        if (titles.has(norm(x.t))) continue;
+        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= 5 ? near : far).push(x);
+      }
+      return shuffle([song, ...near.concat(far).slice(0, 3)], rng);
     }
     const pick = span => {
       const seen = new Set([song.k]), titles = new Set([norm(song.t)]), out = [];
@@ -776,7 +802,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
        Songs this device has already played wait until the rest have had a turn, so a new
        game does not bring the same ones back. */
     const rng = mulberry32(hashSeed([c.code, setNo, c.from, c.to, c.top, c.level, c.src, c.atop, c.guess].join('|')));
-    const span = Math.max(1, (c.src === 'charts' ? c.top : c.atop) - 1);
+    const span = Math.max(1, (c.src === 'charts' ? c.top : genreOf(c.src) ? genreSongs(genreOf(c.src)).length : c.atop) - 1);
     const weight = s => { const p = Math.min(1, (s.r - 1) / span); return c.level === 'easy' ? 5 - 4 * p : c.level === 'hard' ? 1 + 4 * p : 1; };
     /* A weighted shuffle: each song draws a number that tends higher the heavier it is. */
     const pool = poolFor(c).map(s => ({ s, key: Math.pow(rng(), 1 / weight(s)) })).sort((a, b) => b.key - a.key).map(x => x.s);
@@ -1618,7 +1644,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.set ? `No. ${s.r} of ${s.set}\u2019s top ${ASONGS.filter(x => x.set === s.set).length}` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.genre ? `No. ${s.r} of the ${s.genre} top ${genreSongs(s.genre).length}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${s.set}\u2019s top ${ASONGS.filter(x => x.set === s.set).length}` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.id) {
       meta.append(' \u00b7 ');
       const a = document.createElement('a');
@@ -1770,7 +1796,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   refreshHome();
   $('home').addEventListener('change', e => {
     /* Picking one artist switches back to guessing the song, since the artist would be given away. */
-    if (e.target && e.target.id === 'src' && !['charts', 'all'].includes($('src').value)) $('guess').value = 'song';
+    if (e.target && e.target.id === 'src' && !manyArtists($('src').value)) $('guess').value = 'song';
     refreshHome(); saveSettings();
   });
   $('start').addEventListener('click', () => { if (mode() === 'host') openLobby(); else startGame(false); });
