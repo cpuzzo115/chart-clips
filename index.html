@@ -324,6 +324,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 #pl .big.good { color: var(--good); }
 #pl .big.bad { color: var(--bad); }
 #pl .opt { min-height: 68px; }
+.field > span b { color: var(--gold); font-weight: 600; }
+.dial input { display: block; width: 100%; height: 30px; margin: 0; accent-color: var(--gold); }
+.dial-ticks { display: flex; justify-content: space-between; padding: 0 5px; font-size: .78rem; color: var(--muted); }
+.dial-ticks i { font-style: normal; width: 1em; text-align: center; }
 .vol { display: flex; align-items: center; gap: 12px; width: min(100%, 380px); margin: 16px auto 0; font-size: .88rem; color: var(--muted); }
 .vol span { white-space: nowrap; }
 .vol input { flex: 1; min-width: 0; height: 32px; accent-color: var(--gold); }
@@ -422,12 +426,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
           <option value="30">30 seconds</option>
         </select>
       </label>
-      <label class="field"><span>Difficulty</span>
-        <select id="level">
-          <option value="easy">Easy: more of the biggest hits</option>
-          <option value="medium" selected>Medium: every song equally likely</option>
-          <option value="hard">Hard: more lower-charting songs</option>
-        </select>
+      <label class="field wide"><span>Difficulty <b id="level-text">3 of 5</b></span>
+        <div class="dial">
+          <input type="range" id="level" min="1" max="5" step="1" value="3">
+          <div class="dial-ticks" aria-hidden="true"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i></div>
+        </div>
       </label>
       <label class="field"><span>Songs per game</span>
         <select id="rounds">
@@ -477,7 +480,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Version 23.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Version 24.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -725,6 +728,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function applySettings(o) {
     if (!o) return;
     for (const id of SETTING_IDS) {
+      /* Difficulty is a dial from 1 to 5; a saved Easy, Medium or Hard lands on 1, 3 or 5. */
+      if (id === 'level') { const v = { easy: 1, medium: 3, hard: 5 }[o.level] || +o.level; if (v >= 1 && v <= 5) $('level').value = v; continue; }
       /* Settings saved before the full top 50 was the default move up to it once. */
       if (id === 'top' && !(o.v >= 2)) continue;
       /* Likewise for artists, now that each one has every song. */
@@ -755,7 +760,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       src, guess, atop: +$('atop').value,
       mode: mode(), from, to, top: +$('top').value, clip: +$('clip').value,
       rounds: r === 'all' ? 'all' : +r, delay: +$('delay').value, limit: +$('limit').value, auto: $('auto').checked,
-      artist: $('artist').checked, phones: $('phones').checked, next: +$('next').value, level: $('level').value, code: ''
+      artist: $('artist').checked, phones: $('phones').checked, next: +$('next').value, level: +$('level').value || 3, code: ''
     };
   }
   function poolFor(c) {
@@ -777,7 +782,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     return out;
   }
+  /* Difficulty dial: how many times likelier the top of a list is than the bottom (1 and 2),
+     or the bottom than the top (4 and 5). On 3 every song has the same chance. */
+  const LEVELS = { 1: [8, 'mostly the biggest hits'], 2: [3, 'leans toward the hits'], 3: [1, 'every song equally likely'], 4: [3, 'leans toward deeper cuts'], 5: [8, 'mostly deeper cuts'] };
+  function levelText() { const v = +$('level').value || 3; $('level-text').textContent = `${v} of 5 \u00b7 ${LEVELS[v][1]}`; }
   function refreshHome() {
+    levelText();
     /* Guessing the artist needs more than one artist in play. */
     if (mode() === 'host' && $('guess').value === 'artist' && !manyArtists($('src').value)) $('src').value = 'all';
     yearOptions();
@@ -846,15 +856,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function playedList() { try { const a = JSON.parse(localStorage.getItem('chartclips.played')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function markPlayed(k) { try { const a = playedList().filter(x => x !== k); a.push(k); localStorage.setItem('chartclips.played', JSON.stringify(a.slice(-1500))); } catch (e) {} }
   function buildRounds(c, setNo) {
-    /* Every song in play can come up. On Medium each has the same chance; Easy makes a
-       year's No. 1 five times as likely as its last song in play, and Hard the reverse.
+    /* Every song in play can come up. On difficulty 3 each has the same chance; 1 makes a
+       list's No. 1 eight times as likely as its last song in play, 2 three times, and 4
+       and 5 the reverse (see LEVELS).
        Songs this device has already played wait until the rest have had a turn, so a new
        game does not bring the same ones back. */
     const rng = mulberry32(hashSeed([c.code, setNo, c.from, c.to, c.top, c.level, c.src, c.atop, c.guess].join('|')));
     const span = Math.max(1, (c.src === 'charts' ? c.top : genreOf(c.src) ? genreSongs(genreOf(c.src)).length : c.atop) - 1);
     /* An artist's list runs as deep as that artist has songs, so each is measured against its own length. */
     const spanOf = s => s.set ? Math.max(1, Math.min(c.atop, ASIZE[s.set]) - 1) : span;
-    const weight = s => { const p = Math.min(1, (s.r - 1) / spanOf(s)); return c.level === 'easy' ? 5 - 4 * p : c.level === 'hard' ? 1 + 4 * p : 1; };
+    const weight = s => { const p = Math.min(1, (s.r - 1) / spanOf(s)); const b = LEVELS[c.level] ? LEVELS[c.level][0] : 1; return c.level < 3 ? b - (b - 1) * p : c.level > 3 ? 1 + (b - 1) * p : 1; };
     /* A weighted shuffle: each song draws a number that tends higher the heavier it is. */
     const pool = poolFor(c).map(s => ({ s, key: Math.pow(rng(), 1 / weight(s)) })).sort((a, b) => b.key - a.key).map(x => x.s);
     let picks = pool;
@@ -1956,6 +1967,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   fillYears();
   loadSettings();
   refreshHome();
+  $('level').addEventListener('input', levelText);
   $('home').addEventListener('change', e => {
     /* Picking one artist switches back to guessing the song, since the artist would be given away. */
     if (e.target && e.target.id === 'src' && !manyArtists($('src').value)) $('guess').value = 'song';
