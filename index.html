@@ -509,7 +509,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 30.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 31.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -676,6 +676,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <script src="songs.js"></script>
 <script src="artists.js"></script>
 <script src="genres.js"></script>
+<script src="pop.js"></script>
 <script>
 (() => {
   'use strict';
@@ -693,6 +694,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     return s;
   }).sort((p, q) => p.y - q.y || p.r - q.r);
   const FIRST_YEAR = SONGS.length ? SONGS[0].y : 2005;
+  /* pop.js: how much each song is played today, by track id. One scale for every year, artist and genre. */
+  const POP = window.SONG_POP || {};
   /* Artist sets: [artist, rank, title, credited artist, trackId, previewUrl, artUrl, year] */
   const ASONGS = (window.ARTIST_SONGS || []).map(a => {
     const s = { set: a[0], r: a[1], t: a[2], a: a[3], id: a[4] || 0, pv: a[5] || '', art: a[6] || '', y: a[7] || 0 };
@@ -837,12 +840,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     return out;
   }
-  /* Difficulty dial: how many times likelier the top of a list is than the bottom (1 and 2),
-     or the bottom than the top (4 and 5). On 3 every song has the same chance. The chance
-     falls away as a curve, not a straight line, so on 1 about two songs in three come from
-     the top quarter of the list (the old Easy managed about one in three), and on 5 the
-     same share comes from the bottom quarter. */
-  const LEVELS = { 1: [100, 'the biggest hits'], 2: [10, 'leans toward the hits'], 3: [1, 'every song equally likely'], 4: [10, 'leans toward deeper cuts'], 5: [100, 'the deepest cuts'] };
+  /* Difficulty dial. Every song has a popularity figure, about 0 to 1,000, on one scale for
+     all years, artists and genres (see popScores). On 1 a song is ten times likelier for
+     every 100 points it has over another, so the game is the biggest hits in play and
+     little else; on 2 it takes 250 points to be ten times likelier. 4 and 5 are the same
+     turned round, toward the least known. On 3 every song has the same chance.
+     The third number is how many times less likely a song this device has already played
+     becomes. On 1 and 5 that is mild: a small set of hits has to come round again, or the
+     game would run out of them and into songs nobody knows. On 3, played songs simply wait
+     until all the others have had a turn. */
+  const LEVELS = { 1: [100, 'the biggest hits', 20], 2: [250, 'leans toward the hits', 200], 3: [0, 'every song equally likely', 0], 4: [-250, 'leans toward deeper cuts', 200], 5: [-100, 'the deepest cuts', 20] };
   function levelText() { const v = +$('level').value || 3; $('level-text').textContent = `${v} of 5 \u00b7 ${LEVELS[v][1]}`; }
   function refreshHome() {
     levelText();
@@ -913,27 +920,53 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (cands.length < 3) cands = pick(30);
     return shuffle([song, ...shuffle(cands, rng).slice(0, 3)], rng);
   }
+  /* A popularity figure for each song in play, about 0 to 1,000, on one scale across every
+     year, artist and genre: how much the song is played today (pop.js). A chart or genre
+     rank is not used for this, because a small year's No. 2 is not a big year's No. 2.
+     In an artist's set, Apple's own order of that artist's top 50 counts as well: the
+     song in place 5 is worth at least the set's fifth-best figure, which rescues hits that
+     the play counts miss. A song with no figure at all gets a guess from the lower half,
+     by its place in its own list. */
+  function popScores(pool, c) {
+    const span = Math.max(1, (c.src === 'charts' || genreOf(c.src) ? c.top : c.atop) - 1);
+    /* An artist's list runs as deep as that artist has songs, so each is measured against its own length. */
+    const own = s => Math.min(1, (s.r - 1) / (s.set ? Math.max(1, Math.min(c.atop, ASIZE[s.set]) - 1) : span));
+    const known = pool.map(s => POP[s.id]).filter(Boolean).sort((a, b) => b - a);
+    const bySet = new Map();
+    for (const s of pool) if (s.set && POP[s.id]) { if (!bySet.has(s.set)) bySet.set(s.set, []); bySet.get(s.set).push(POP[s.id]); }
+    for (const a of bySet.values()) a.sort((x, y) => y - x);
+    const guess = s => known.length ? known[Math.min(known.length - 1, Math.floor(known.length * (0.5 + own(s) / 2)))] : 1000 * (1 - own(s));
+    const out = new Map();
+    for (const s of pool) {
+      let v = POP[s.id] || 0;
+      if (s.set && s.r <= 50) { const a = bySet.get(s.set); if (a && a.length) v = Math.max(v, a[Math.min(a.length - 1, s.r - 1)]); }
+      out.set(s, v || guess(s));
+    }
+    return out;
+  }
   function playedList() { try { const a = JSON.parse(localStorage.getItem('chartclips.played')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function markPlayed(k) { try { const a = playedList().filter(x => x !== k); a.push(k); localStorage.setItem('chartclips.played', JSON.stringify(a.slice(-1500))); } catch (e) {} }
   function buildRounds(c, setNo) {
-    /* Every song in play can come up. On difficulty 3 each has the same chance; 1 makes a
-       list's No. 1 a hundred times as likely as its last song in play, 2 ten times, and 4
-       and 5 the reverse (see LEVELS).
-       Songs this device has already played wait until the rest have had a turn, so a new
-       game does not bring the same ones back. */
+    /* Every song in play can come up; how likely each is depends on the difficulty dial
+       and on whether this device has played it before (see LEVELS). */
     const rng = mulberry32(hashSeed([c.code, setNo, c.from, c.to, c.top, c.level, c.src, c.atop, c.guess].join('|')));
-    const span = Math.max(1, (c.src === 'charts' || genreOf(c.src) ? c.top : c.atop) - 1);
-    /* An artist's list runs as deep as that artist has songs, so each is measured against its own length. */
-    const spanOf = s => s.set ? Math.max(1, Math.min(c.atop, ASIZE[s.set]) - 1) : span;
-    const weight = s => { const p = Math.min(1, (s.r - 1) / spanOf(s)); const b = LEVELS[c.level] ? LEVELS[c.level][0] : 1; return c.level < 3 ? Math.pow(b, 1 - p) : c.level > 3 ? Math.pow(b, p) : 1; };
+    const inPlay = c.guess === 'lyric' ? lyricPool(poolFor(c)) : poolFor(c), score = popScores(inPlay, c);
+    const [lean, , back] = LEVELS[c.level] || LEVELS[3];
+    const when = new Map(playedList().map((k, i) => [k, i]));
+    const some = c.rounds !== 'all';
+    const weight = s => lean ? Math.pow(10, (score.get(s) - 1000) / lean) / (some && when.has(s.k) ? back : 1) : 1;
     /* A weighted shuffle: each song draws a number that tends higher the heavier it is. */
-    const pool = (c.guess === 'lyric' ? lyricPool(poolFor(c)) : poolFor(c)).map(s => ({ s, key: Math.pow(rng(), 1 / weight(s)) })).sort((a, b) => b.key - a.key).map(x => x.s);
+    const pool = inPlay.map(s => ({ s, key: Math.log(1 - rng()) / weight(s) })).sort((a, b) => b.key - a.key).map(x => x.s);
     let picks = pool, spare = [];
-    if (c.rounds !== 'all') {
-      const when = new Map(playedList().map((k, i) => [k, i]));
-      const fresh = pool.filter(s => !when.has(s.k));
-      const old = pool.filter(s => when.has(s.k)).sort((a, b) => when.get(a.k) - when.get(b.k));
-      const order = fresh.concat(old), n = Math.min(c.rounds, pool.length);
+    if (some) {
+      let order = pool;
+      if (!lean) {
+        /* Songs already played wait until the rest have had a turn, longest ago first. */
+        const fresh = pool.filter(s => !when.has(s.k));
+        const old = pool.filter(s => when.has(s.k)).sort((a, b) => when.get(a.k) - when.get(b.k));
+        order = fresh.concat(old);
+      }
+      const n = Math.min(c.rounds, pool.length);
       picks = shuffle(order.slice(0, n), rng);
       spare = order.slice(n);
     }
