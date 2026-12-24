@@ -509,7 +509,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 37.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 38.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -2428,10 +2428,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
 
   /* The answer clock starts when the clip starts. A right answer is worth 1,000 points
-     for the first 0.15 seconds, about the fastest a person can react to a sound. Then it
-     falls in two straight lines: steeply, to 750 at half a second, and after that gently,
+     for the first quarter of a second, a little longer than a person takes to react to a sound. Then it
+     falls in two straight lines: steeply, to 750 at one second, and after that gently,
      to 300 at eight seconds, where it stays. A wrong or missing answer scores 0. */
-  const SPEED = [[0.15, 1000], [0.5, 750], [8, 300]];
+  const SPEED = [[0.25, 1000], [1, 750], [8, 300]];
   /* Typed answers get the same shape stretched out: two seconds to read the line, 750 at five seconds, 300 at twenty. */
   const LSPEED = [[2, 1000], [5, 750], [20, 300]];
   function speedPoints(secs, S = SPEED) {
