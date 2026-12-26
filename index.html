@@ -514,7 +514,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 44.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 45.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -632,7 +632,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <div class="controls">
       <button class="btn" id="replay" type="button">Replay clip</button>
       <button class="btn" id="reveal" type="button">Show answer now</button>
-      <button class="btn primary" id="next" type="button">Next song</button>
+      <button class="btn primary" id="pnext" type="button">Next song</button>
     </div>
     <p class="keys"><kbd>Enter</kbd> next or show answer &nbsp; <kbd>R</kbd> replay &nbsp; <kbd>F</kbd> full screen</p>
   </div>
@@ -741,7 +741,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const FRAME_HARD = { 1: 0, 2: 0.25, 3: 0.5, 4: 0.75, 5: 1 };
   const FRAME_LEVEL = { 1: 'the most recognisable shots', 2: 'mostly recognisable shots', 3: 'an even mix of shots', 4: 'mostly less obvious shots', 5: 'the least obvious shots' };
   const FRAMES = 'Movie frames';
-  const frameUrl = p => `https://i.ytimg.com/vi/${p}.jpg`;
+  /* A shot that starts with a slash is a still from TMDB; any other is a still of a YouTube clip.
+     Only the smaller YouTube stills carry black bars that want cropping. */
+  const frameUrl = p => p[0] === '/' ? `https://image.tmdb.org/t/p/w1280${p}` : `https://i.ytimg.com/vi/${p}.jpg`;
+  const frameCrop = p => /\/(sd|hq)\d(\.jpg)?$/.test(p);
   for (const a of window.FRAME_FILMS || []) {
     const s = { genre: FRAMES, frame: true, place: a[0], r: 1, t: a[1], a: a[2], id: 0, pv: '', art: '', y: a[3] || 0, pics: a[4] || [], hard: a[5] || [] };
     s.k = 'frame|' + norm(s.t);
@@ -1556,8 +1559,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     setProgress(0); setStatus(pic ? 'Loading picture' : 'Loading clip');
     const last = idx === rounds.length - 1;
     if (cfg.mode === 'party') {
-      $('reveal').hidden = false; $('next').hidden = true;
-      $('next').textContent = last ? 'Finish' : nextText;
+      $('reveal').hidden = false; $('pnext').hidden = true;
+      $('pnext').textContent = last ? 'Finish' : nextText;
     } else {
       $('feedback').textContent = ''; $('feedback').className = 'feedback';
       $('qnext').hidden = true; $('qnext').textContent = last ? (cfg.mode === 'host' ? 'Final scores' : 'See your score') : nextText;
@@ -1650,7 +1653,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const nx = rounds[idx + 1];
       if (nx && nx.song.frame && framePick(nx)) new Image().src = frameUrl(nx.pic);
     };
-    const show = () => { img.classList.toggle('crop', !/\/maxres\d$/.test(round.pic)); img.src = frameUrl(round.pic); };
+    const show = () => { img.classList.toggle('crop', frameCrop(round.pic)); img.src = frameUrl(round.pic); };
     if (framePick(round)) show(); else fail();
   }
 
@@ -2344,7 +2347,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const url = st.img, el = $('pl-frame');
       P.img = url; P.imgOk = '';
       el.onload = () => { if (!P || P.img !== url || el.naturalWidth < 200) return; P.imgOk = url; playerClock(); renderPlayer(); };
-      el.classList.toggle('crop', !/\/maxres\d\.jpg$/.test(url));
+      el.classList.toggle('crop', frameCrop(url));
       el.src = url;
     }
     if (!P.in && st.ph !== 'closed') playerSay();
@@ -2564,8 +2567,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     setStatus('It was');
     showAnswer();
     results.push({ song: cur.song });
-    $('reveal').hidden = true; $('next').hidden = false;
-    $('next').focus({ preventScroll: true });
+    $('reveal').hidden = true; $('pnext').hidden = false;
+    $('pnext').focus({ preventScroll: true });
     if (cfg.auto) autoTimer = setTimeout(nextRound, 6000);
   }
 
@@ -2789,7 +2792,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   $('replay').addEventListener('click', replay);
   $('qreplay').addEventListener('click', replay);
   $('reveal').addEventListener('click', reveal);
-  $('next').addEventListener('click', nextRound);
+  $('pnext').addEventListener('click', nextRound);
   $('qnext').addEventListener('click', nextRound);
   document.addEventListener('keydown', e => {
     if ($('play').hidden || e.metaKey || e.ctrlKey || e.altKey) return;
