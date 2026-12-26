@@ -514,7 +514,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 47.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 48.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -735,11 +735,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      One more set chosen like a genre. A round shows one still from the film in place of a
      clip, and the film is the answer; the director stands where the artist does. A film's
      obvious shots show its star or its famous image; the less obvious ones show side
-     characters, or wide or dark scenes. The difficulty dial sets how often a round draws
-     from the less obvious ones: never on 1, a quarter of the time on 2, half on 3, three
-     quarters on 4, always on 5. */
-  const FRAME_HARD = { 1: 0, 2: 0.25, 3: 0.5, 4: 0.75, 5: 1 };
-  const FRAME_LEVEL = { 1: 'the most recognisable shots', 2: 'mostly recognisable shots', 3: 'an even mix of shots', 4: 'mostly less obvious shots', 5: 'the least obvious shots' };
+     characters, or wide or dark scenes. A round only ever shows one of the less obvious
+     ones, never a shot that gives the film away. The difficulty dial is about the film,
+     as it is about the song elsewhere: how well known it is, by its place in the list. */
+  const FRAME_LEVEL = { 1: 'the best-known films', 2: 'leans toward well-known films', 3: 'every film equally likely', 4: 'leans toward lesser-known films', 5: 'the least-known films' };
   const FRAMES = 'Movie frames';
   /* A shot that starts with a slash is a still from TMDB; any other is a still of a YouTube clip.
      Only the smaller YouTube stills carry black bars that want cropping. */
@@ -1731,8 +1730,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      place of a clip, and the clock starts the moment it is on the screen. */
   function framePick(round) {
     if (round.pic) return round.pic;
-    const s = round.song, ok = p => !(round.gone || []).includes(p), easy = s.pics.filter(ok), hard = s.hard.filter(ok);
-    const share = FRAME_HARD[cfg.level], from = hard.length && (!easy.length || Math.random() < (share == null ? 0.5 : share)) ? hard : easy;
+    /* The obvious shots stand in only for a film that has no others. */
+    const s = round.song, ok = p => !(round.gone || []).includes(p), from = (s.hard.length ? s.hard : s.pics).filter(ok);
     if (from.length) round.pic = from[Math.floor(Math.random() * from.length)];
     return round.pic;
   }
