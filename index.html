@@ -509,7 +509,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 39.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 40.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -1092,6 +1092,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const lyHash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1296; return h.toString(36).padStart(2, '0'); };
   const ly36 = t => Math.max(0, Math.min(1295, Math.round(t * 40))).toString(36).padStart(2, '0');
   const lyUn36 = s => { const a = []; for (let i = 0; i + 1 < s.length; i += 2) a.push(parseInt(s.substr(i, 2), 36) / 40); return a; };
+  /* How long before the first missing word a timed song stops, in seconds. */
+  const LY_LEAD = 0.3;
   let syncP = null;
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
@@ -1134,15 +1136,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const { words, at, stops } = row, text = words.join(' ');
       if (words.length < 4 || words.length > 14 || text.length > 90 || LY_SKIP.test(text)) continue;
       for (const n of shuffle([1, 2, 2, 3, 3], Math.random)) {
-        const stop = stops[n - 1];
-        if (!stop || n > words.length - 3) continue;
+        if (!stops[n - 1] || n > words.length - 3) continue;
+        /* The song stops a little before the moment the first missing word was heard, since
+           that moment can be out by a few tenths of a second and the word must never be sung.
+           A line with a breath before the missing words is the safest place to stop. */
+        const first = at[words.length - n], stop = Math.max(0.5, first - LY_LEAD), breath = first - stops[n - 1] >= 0.1;
         const ans = lyTrim(words.slice(-n).join(' ')), vis = words.slice(0, -n), toks = lyWords(ans);
         if (toks.length < n || toks.length > n + 3 || !toks.some(real) || (n > 1 && new Set(toks).size === 1) || !lyWords(vis.join(' ')).length) continue;
         const lead = [];
         for (let j = i - 1; j >= i - 3 && rows.has(j) && !LY_SKIP.test(rows.get(j).words.join(' ')); j--) lead.unshift([rows.get(j).words, rows.get(j).at]);
         /* Answers already on screen are too easy to pick often, and a stop in the first few seconds leaves little song. */
         const given = toks.filter(real).every(w => title.has(w)) || has(lyWords(vis.join(' ')).join(' '), toks);
-        cands.push({ rows: lead.concat([[vis, at.slice(0, vis.length)]]), pre: '', vis: vis.join(' '), n, ans, stop, w: (given ? 0.2 : 1) * (stop >= 8 ? 1 : 0.4) });
+        cands.push({ rows: lead.concat([[vis, at.slice(0, vis.length)]]), pre: '', vis: vis.join(' '), n, ans, stop, w: (given ? 0.2 : 1) * (stop >= 8 ? 1 : 0.4) * (breath ? 2 : 1) });
         break;
       }
     }
