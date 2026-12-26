@@ -112,6 +112,14 @@ button { cursor: pointer; }
 }
 .btn.primary { background: var(--gold); border-color: var(--gold); color: #24143f; font-family: var(--display); font-weight: 800; font-size: 1.15rem; }
 .btn.small { min-height: 40px; padding: 6px 14px; font-size: .9rem; }
+.pts { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pts-head { font-size: .88rem; color: var(--muted); }
+.pts-head b { color: var(--gold); font-weight: 600; }
+.pts-row { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) 2.6em minmax(0, 1fr) 4.2em; align-items: center; gap: 8px; font-size: .92rem; }
+.pts-row input { width: 100%; min-width: 0; padding: 10px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel); color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.pts-row input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.pts-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pts-foot span { font-size: .84rem; color: var(--muted); }
 .btn:disabled { opacity: .45; cursor: default; }
 .start-row { display: flex; flex-direction: column; gap: 10px; }
 .start-row .btn { width: 100%; }
@@ -501,6 +509,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
           <option value="30">After 30 seconds</option>
         </select>
       </label>
+      <div class="pts wide" data-for="host" role="group" aria-labelledby="pts-head">
+        <span class="pts-head" id="pts-head">Points for a right answer <b id="pts-kind"></b></span>
+        <div class="pts-row"><span>Full points</span><input type="number" id="pt-p0" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Full points"><span>until</span><input type="number" id="pt-t0" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds the full points last"><span>seconds</span></div>
+        <div class="pts-row"><span>Falls to</span><input type="number" id="pt-p1" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Points at the bend"><span>at</span><input type="number" id="pt-t1" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds at the bend"><span>seconds</span></div>
+        <div class="pts-row"><span>Then to</span><input type="number" id="pt-p2" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Lowest points"><span>at</span><input type="number" id="pt-t2" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds when the lowest points are reached"><span>seconds</span></div>
+        <div class="pts-foot"><span id="pts-note"></span><button class="btn small" type="button" id="pts-reset">Reset</button></div>
+      </div>
       <label class="check wide" data-for="party"><input type="checkbox" id="auto"><span>Play the next song automatically after each answer</span></label>
       <label class="check wide" data-for="quiz host" data-not="lyric"><input type="checkbox" id="artist"><span>Show the artist next to each answer choice</span></label>
       <label class="check wide" data-for="host"><input type="checkbox" id="phones" checked><span>Play the song on players' phones too (turn off if everyone can hear this screen)</span></label>
@@ -514,7 +529,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 52.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 53.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -836,6 +851,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       o.span = yearSpan(o.src || 'charts');
       GUESS[kindOf(o.src || 'charts')] = o.guess;
       o.gk = { movie: GUESS.movie, song: GUESS.song };
+      o.pts = PTS;
       localStorage.setItem('chartclips.settings', JSON.stringify(o));
     } catch (e) { /* storage may be unavailable; the game works without it */ }
   }
@@ -862,8 +878,36 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (typeof o.artist === 'boolean') $('artist').checked = o.artist;
     if (typeof o.phones === 'boolean') $('phones').checked = o.phones;
     for (const k of ['movie', 'song']) if (o.gk && ['song', 'artist', 'lyric'].includes(o.gk[k])) GUESS[k] = o.gk[k];
+    for (const k of ['pick', 'typed']) if (o.pts && Array.isArray(o.pts[k])) PTS[k] = cleanCurve(o.pts[k], SPEED_DEF[k]);
     /* Settings saved before a film's name could be typed in open on that, once. */
     if (!o.gk && isMovie($('src').value)) $('guess').value = 'lyric';
+  }
+  /* The points for a right answer, set by the host for each game: full points up to the
+     first time, then a straight line down to each of the next two, and the last figure
+     from then on. Picked answers and typed ones each keep their own three, because typing
+     takes longer. */
+  const SPEED_DEF = { pick: [[0.25, 1000], [1, 700], [8, 300]], typed: [[2, 1000], [5, 750], [20, 300]] };
+  const PTS = { pick: SPEED_DEF.pick.map(x => x.slice()), typed: SPEED_DEF.typed.map(x => x.slice()) };
+  let ptsShown = '';
+  function cleanCurve(c, def) {
+    const num = (v, d, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(0, n)) : d; };
+    const out = def.map((d, i) => [Math.round(num(c && c[i] && c[i][0], d[0], 600) * 100) / 100, Math.round(num(c && c[i] && c[i][1], d[1], 1000000))]);
+    /* Each time comes after the one before it, so the points never jump: there is always a line to slide down. */
+    for (let i = 1; i < out.length; i++) if (out[i][0] < out[i - 1][0] + 0.1) out[i][0] = Math.round((out[i - 1][0] + 0.1) * 100) / 100;
+    return out;
+  }
+  /* What is in the six boxes goes to the kind of answer they were showing. */
+  function readPts() {
+    if (!ptsShown) return;
+    PTS[ptsShown] = cleanCurve([0, 1, 2].map(i => [$('pt-t' + i).value, $('pt-p' + i).value]), PTS[ptsShown]);
+  }
+  function showPts(kind) {
+    ptsShown = kind;
+    PTS[kind].forEach(([t, p], i) => { $('pt-t' + i).value = t; $('pt-p' + i).value = p; });
+    $('pts-kind').textContent = kind === 'typed' ? '(typed in)' : '(picked from four)';
+    const same = JSON.stringify(PTS[kind]) === JSON.stringify(SPEED_DEF[kind]);
+    $('pts-note').textContent = 'Straight lines in between, no jumps.' + (same ? '' : ' Changed from the usual.');
+    $('pts-reset').disabled = same;
   }
   function loadSettings() {
     try { applySettings(JSON.parse(localStorage.getItem('chartclips.settings') || 'null')); } catch (e) {}
@@ -872,6 +916,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const fmt = n => Number(n).toLocaleString('en-US');
   const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   function readCfg() {
+    readPts();
     let from = +$('from').value, to = +$('to').value;
     if (from > to) [from, to] = [to, from];
     const r = $('rounds').value;
@@ -884,7 +929,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       src, guess, atop: +$('atop').value,
       mode: mode(), from, to, top: +$('top').value, clip: +$('clip').value,
       rounds: r === 'all' ? 'all' : +r, delay: +$('delay').value, limit: +$('limit').value, auto: $('auto').checked,
-      artist: $('artist').checked, phones: $('phones').checked, next: +$('next').value, level: +$('level').value || 3, code: ''
+      artist: $('artist').checked, phones: $('phones').checked, next: +$('next').value, level: +$('level').value || 3, code: '',
+      speed: PTS[guess === 'lyric' ? 'typed' : 'pick'].map(x => x.slice())
     };
   }
   function poolFor(c) {
@@ -942,6 +988,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     document.querySelectorAll('[data-for], [data-src], [data-not]').forEach(el => {
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || el.dataset.not === c.guess;
     });
+    showPts(c.guess === 'lyric' ? 'typed' : 'pick');
     /* Nothing to hear in a movie frame game. */
     if (framing) $('phones').closest('label').hidden = true;
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
@@ -2313,13 +2360,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         /* Each right word earns its share of the points for speed. */
         const hit = g ? g.hit : 0;
         p.c = g ? hit : -1; p.said = g ? g.txt : '';
-        p.last = hit ? Math.round(speedPoints(g.secs, LSPEED) * hit / cur.ly.n) : 0;
+        p.last = hit ? Math.round(speedPoints(g.secs, cfg.speed || LSPEED) * hit / cur.ly.n) : 0;
         p.score += p.last;
         if (hit === cur.ly.n) p.hits++;
         continue;
       }
       p.c = g ? g.c : -1;
-      p.last = right ? speedPoints(g.secs) : 0;
+      p.last = right ? speedPoints(g.secs, cfg.speed || SPEED) : 0;
       p.score += p.last;
       if (right) p.hits++;
     }
@@ -2842,7 +2889,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     });
   }
 
-  /* The answer clock starts when the clip starts. A right answer is worth 1,000 points
+  /* The answer clock starts when the clip starts. Unless the host sets other figures for
+     the game (cfg.speed), a right answer is worth 1,000 points
      for the first quarter of a second, a little longer than a person takes to react to a sound. Then it
      falls in two straight lines: steeply, to 700 at one second, and after that gently,
      to 300 at eight seconds, where it stays. A wrong or missing answer scores 0. */
@@ -2878,7 +2926,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const timedOut = i < 0;
     const right = !timedOut && cur.options[i] === cur.song;
     const secs = cur.t0 ? Math.min(cfg.limit, (performance.now() - cur.t0) / 1000) : 0;
-    const pts = right ? speedPoints(secs) : 0;
+    const pts = right ? speedPoints(secs, cfg.speed || SPEED) : 0;
     score += pts;
     results.push({ song: cur.song, right, pts });
     cur.options.forEach((o, j) => {
@@ -2968,6 +3016,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if ($('guess').value === 'lyric' && lastGuess !== 'lyric' && +$('limit').value < 30) { $('limit').value = '30'; refreshHome(); }
     lastGuess = $('guess').value;
     saveSettings();
+  });
+  $('pts-reset').addEventListener('click', () => {
+    if (!ptsShown) return;
+    PTS[ptsShown] = SPEED_DEF[ptsShown].map(x => x.slice());
+    showPts(ptsShown); saveSettings();
   });
   $('start').addEventListener('click', () => { if (mode() === 'host') openLobby(); else startGame(false); });
   for (const id of ['pl-star', 'ans-star']) $(id).addEventListener('click', () => { const s = starSong[id]; if (s) { toggleStar(s); paintStar(id, s); } });
