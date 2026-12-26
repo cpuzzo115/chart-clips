@@ -509,7 +509,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 41.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 42.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -791,6 +791,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     try {
       const o = { v: 3, mode: mode(), auto: $('auto').checked, artist: $('artist').checked, phones: $('phones').checked };
       for (const id of SETTING_IDS) o[id] = $(id).value;
+      /* The set's first and last year as of now, so a range saved at either end can follow the set when it grows. */
+      o.span = yearSpan(o.src || 'charts');
       localStorage.setItem('chartclips.settings', JSON.stringify(o));
     } catch (e) { /* storage may be unavailable; the game works without it */ }
   }
@@ -803,6 +805,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       if (id === 'top' && !(o.v >= 2)) continue;
       /* Likewise for artists, now that each one has every song. */
       if (id === 'atop' && !(o.v >= 3)) continue;
+      /* A year range saved at the first or last year of its set stays at that end when the set
+         has grown since. The first film scores were saved without this note, so they open on every year. */
+      if (id === 'from' || id === 'to') {
+        const end = id === 'from' ? 0 : 1, src = $('src').value || 'charts';
+        if (Array.isArray(o.span) ? String(o[id]) === String(o.span[end]) : isScore(src)) { $(id).value = yearSpan(src)[end]; continue; }
+      }
       if (o[id] != null && [...$(id).options].some(op => op.value === String(o[id]))) $(id).value = String(o[id]);
       if (id === 'src') yearOptions();
     }
