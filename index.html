@@ -156,6 +156,11 @@ button { cursor: pointer; }
 .status.count { font-family: var(--display); font-weight: 800; font-size: 1.5rem; letter-spacing: 0; text-transform: none; color: var(--gold); }
 
 .disc { position: relative; width: var(--disc); aspect-ratio: 1; flex: none; }
+/* A movie frame round: the still takes the record's place. */
+.frame { display: block; width: min(100%, 80vh); aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 14px; flex: none; }
+.frame.crop { object-fit: cover; }
+#play.pic .disc { display: none; }
+#pl-frame { width: 100%; margin: 10px 0 4px; }
 .vinyl {
   position: absolute; inset: 7%;
   border-radius: 50%;
@@ -509,7 +514,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 42.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 43.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -572,6 +577,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="big" id="pl-big"></p>
     <p class="sub" id="pl-sub"></p>
   </div>
+  <img class="frame" id="pl-frame" alt="" hidden>
   <button class="btn small star" id="pl-star" type="button" hidden></button>
   <div id="pl-q" hidden>
     <div class="timer" id="pl-timer" aria-hidden="true"><div class="timer-bar"><i id="pl-fill"></i></div><span id="pl-num"></span></div>
@@ -612,6 +618,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       <div class="vinyl"></div>
       <div class="label" id="label"><span id="qmark">?</span><img id="art" alt="" hidden></div>
     </div>
+    <img class="frame" id="frame" alt="" hidden>
     <button class="btn primary" id="tap" type="button" hidden>Tap to play the clip</button>
     <div class="answer" id="answer" aria-live="polite">
       <h2 id="ans-title"></h2>
@@ -677,6 +684,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <script src="artists.js"></script>
 <script src="genres.js"></script>
 <script src="scores.js"></script>
+<script src="frames.js"></script>
 <script src="pop.js"></script>
 <script>
 (() => {
@@ -723,9 +731,21 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     s.fame = Math.max(100, 1000 - (s.place - 1) * 3);
     GSONGS.push(s);
   }
+  /* Movie frames (frames.js): [place, film, director, year, [frame, ...]]. One more set chosen
+     like a genre. A round shows one still from the film in place of a clip, and the film is
+     the answer; the director stands where the artist does. */
+  const FRAMES = 'Movie frames';
+  const frameUrl = p => `https://i.ytimg.com/vi/${p}.jpg`;
+  for (const a of window.FRAME_FILMS || []) {
+    const s = { genre: FRAMES, frame: true, place: a[0], r: 1, t: a[1], a: a[2], id: 0, pv: '', art: '', y: a[3] || 0, pics: a[4] || [] };
+    s.k = 'frame|' + norm(s.t);
+    s.fame = Math.max(100, 1000 - (s.place - 1) * 3);
+    if (s.pics.length) GSONGS.push(s);
+  }
   const GENRES = [...new Set(GSONGS.map(s => s.genre))];
   const genreOf = src => String(src).startsWith('genre:') ? String(src).slice(6) : '';
   const isScore = src => genreOf(src) === SCORES;
+  const isFrame = src => genreOf(src) === FRAMES;
   const genreSongs = g => GSONGS.filter(s => s.genre === g);
   /* Sources where each song has its own artist, so players can guess the artist. */
   const manyArtists = src => src === 'charts' || src === 'all' || !!genreOf(src);
@@ -769,16 +789,21 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function fillYears() {
     const group = label => { const g = document.createElement('optgroup'); g.label = label; $('src').append(g); return g; };
     const sc = genreSongs(SCORES);
-    if (GENRES.some(g => g !== SCORES)) {
+    const fr = genreSongs(FRAMES), music = GENRES.filter(g => g !== SCORES && g !== FRAMES);
+    if (music.length) {
       const gg = group('Genres');
-      for (const g of GENRES.filter(g => g !== SCORES)) {
+      for (const g of music) {
         const ys = genreSongs(g).map(s => s.y).filter(Boolean);
         gg.append(new Option(`${g}, ${genreSongs(g).length} songs` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
       }
     }
-    if (sc.length) {
-      const ys = sc.map(s => s.y).filter(Boolean);
-      group('Movies').append(new Option(`Movie scores, ${sc.length} films (${Math.min(...ys)} to ${Math.max(...ys)})`, 'genre:' + SCORES));
+    if (sc.length || fr.length) {
+      const mg = group('Movies');
+      for (const [list, name] of [[sc, SCORES], [fr, FRAMES]]) {
+        if (!list.length) continue;
+        const ys = list.map(s => s.y).filter(Boolean);
+        mg.append(new Option(`${name}, ${list.length} films (${Math.min(...ys)} to ${Math.max(...ys)})`, 'genre:' + name));
+      }
     }
     if (ARTISTS.length) {
       const ag = group('Artists');
@@ -831,7 +856,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const r = $('rounds').value;
     let src = $('src').value || 'charts';
     /* A film score has no words to finish. */
-    const g = $('guess').value, guess = mode() === 'host' && (g === 'artist' || (g === 'lyric' && !isScore(src))) ? g : 'song';
+    const g = $('guess').value, guess = mode() === 'host' && !isFrame(src) && (g === 'artist' || (g === 'lyric' && !isScore(src))) ? g : 'song';
     /* One artist's songs all have the same answer, so guessing the artist mixes them all. */
     if (guess === 'artist' && !manyArtists(src)) src = 'all';
     return {
@@ -880,19 +905,24 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function levelText() { const v = +$('level').value || 3; $('level-text').textContent = `${v} of 5 \u00b7 ${LEVELS[v][1]}`; }
   function refreshHome() {
     levelText();
+    /* A movie frame has one thing to guess: the film. */
+    const framing = isFrame($('src').value);
+    if (framing) $('guess').value = 'song';
     /* Guessing the artist needs more than one artist in play. */
     if (mode() === 'host' && $('guess').value === 'artist' && !manyArtists($('src').value)) $('src').value = 'all';
     yearOptions();
     const scoring = isScore($('src').value), go = $('guess').options;
     if (scoring && $('guess').value === 'lyric') $('guess').value = 'song';
-    go[0].textContent = scoring ? 'The film' : 'The song title';
+    go[0].textContent = scoring || framing ? 'The film' : 'The song title';
     go[1].textContent = scoring ? 'The composer (no film shown)' : 'The artist (no song title shown)';
     go[2].hidden = go[2].disabled = scoring;
-    $('artist').nextElementSibling.textContent = scoring ? 'Show the composer next to each answer choice' : 'Show the artist next to each answer choice';
-    const c = readCfg(), kind = c.src === 'charts' ? 'charts' : scoring ? 'score' : genreOf(c.src) ? 'genre' : 'artist';
+    $('artist').nextElementSibling.textContent = framing ? 'Show the director next to each answer choice' : scoring ? 'Show the composer next to each answer choice' : 'Show the artist next to each answer choice';
+    const c = readCfg(), kind = c.src === 'charts' ? 'charts' : scoring ? 'score' : framing ? 'frame' : genreOf(c.src) ? 'genre' : 'artist';
     document.querySelectorAll('[data-for], [data-src], [data-not]').forEach(el => {
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || el.dataset.not === c.guess;
     });
+    /* Nothing to choose and nothing to hear in a movie frame game. */
+    if (framing) for (const id of ['guess', 'phones']) $(id).closest('label').hidden = true;
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
     let pool = poolFor(c);
     let lyNote = '';
@@ -906,7 +936,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} ${kind === 'score' ? 'film scores' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
+      ? `${n} ${kind === 'score' ? 'film scores' : kind === 'frame' ? 'films' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -945,7 +975,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const titles = new Set([norm(song.t)]), near = [], far = [];
       for (const x of shuffle(genreSongs(song.genre), rng)) {
         if (titles.has(norm(x.t))) continue;
-        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= (song.score ? 10 : 2) ? near : far).push(x);
+        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= (song.score || song.frame ? 10 : 2) ? near : far).push(x);
       }
       return shuffle([song, ...near.concat(far).slice(0, 3)], rng);
     }
@@ -1341,7 +1371,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!song) return;
     const on = isStarred(song);
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-    b.textContent = on ? '\u2605 Starred' : '\u2606 Star this song';
+    b.textContent = on ? '\u2605 Starred' : (song.frame ? '\u2606 Star this film' : '\u2606 Star this song');
   }
   function starsText() {
     return 'Chart Clips: starred songs\n\n' + STARS.map((s, i) =>
@@ -1507,19 +1537,25 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const lyric = cfg.guess === 'lyric';
     if (!lyric || cur.ly) markPlayed(cur.song.k);
     phase = 'loading';
-    $('count').textContent = `Song ${idx + 1} of ${rounds.length}`;
+    const pic = !!cur.song.frame, nextText = pic ? 'Next film' : 'Next song';
+    $('count').textContent = `${pic ? 'Film' : 'Song'} ${idx + 1} of ${rounds.length}`;
     $('disc').classList.remove('revealed', 'playing');
     $('art').hidden = true; $('art').removeAttribute('src'); $('qmark').hidden = false;
+    $('play').classList.toggle('pic', pic);
+    $('frame').hidden = true; $('frame').onload = $('frame').onerror = null; $('frame').removeAttribute('src');
+    if (pic) framePick(cur);
+    $('round-title').textContent = pic ? 'This film' : 'This song';
+    $('replay').hidden = pic;
     $('ans-title').textContent = ''; $('ans-artist').textContent = ''; $('ans-meta').textContent = ''; paintStar('ans-star', null);
-    setProgress(0); setStatus('Loading clip');
+    setProgress(0); setStatus(pic ? 'Loading picture' : 'Loading clip');
     const last = idx === rounds.length - 1;
     if (cfg.mode === 'party') {
       $('reveal').hidden = false; $('next').hidden = true;
-      $('next').textContent = last ? 'Finish' : 'Next song';
+      $('next').textContent = last ? 'Finish' : nextText;
     } else {
       $('feedback').textContent = ''; $('feedback').className = 'feedback';
-      $('qnext').hidden = true; $('qnext').textContent = last ? (cfg.mode === 'host' ? 'Final scores' : 'See your score') : 'Next song';
-      $('qreplay').hidden = false;
+      $('qnext').hidden = true; $('qnext').textContent = last ? (cfg.mode === 'host' ? 'Final scores' : 'See your score') : nextText;
+      $('qreplay').hidden = pic;
       hideBoards(''); $('timer').hidden = false;
       setTimer(cfg.limit);
       $('lyric').hidden = true;
@@ -1554,8 +1590,65 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     });
   }
 
+  /* A movie frame round. One of the film's stills is chosen for the round; it comes up in
+     place of a clip, and the clock starts the moment it is on the screen. */
+  function framePick(round) {
+    const left = round.song.pics.filter(p => !(round.gone || []).includes(p));
+    if (!round.pic && left.length) round.pic = left[Math.floor(Math.random() * left.length)];
+    return round.pic;
+  }
+  function loadFrame(round) {
+    const img = $('frame');
+    audio.pause();
+    const fail = () => {
+      if (cur !== round || phase !== 'loading') return;
+      /* A still that has gone: the film's other ones are tried, then a different film. */
+      round.gone = (round.gone || []).concat(round.pic); round.pic = '';
+      if (framePick(round)) { show(); if (cfg.mode === 'host') hostBroadcast(); return; }
+      failStreak++;
+      if (failStreak >= 3) {
+        phase = 'stuck'; setStatus('Can\u2019t reach the pictures');
+        $('replay').hidden = false; $('qreplay').hidden = false;
+        toast('The pictures are not loading. Check your internet connection, then press Replay clip.');
+        return;
+      }
+      toast('That picture would not load, so here is a different film.');
+      rounds.splice(idx, 1); idx--;
+      nextRound();
+    };
+    img.onerror = fail;
+    img.onload = () => {
+      if (cur !== round || phase !== 'loading') return;
+      /* A missing still answers with a tiny grey placeholder, not an error. */
+      if (img.naturalWidth < 200) return fail();
+      failStreak = 0;
+      img.hidden = false;
+      phase = 'playing';
+      round.t0 = performance.now();
+      setStatus('Which film?');
+      if (cfg.mode === 'quiz') startAnswerClock();
+      if (cfg.mode === 'host') hostClock();
+      if (cfg.mode === 'party') {
+        /* With no phones the picture stays up for the clip length, then the answer counts down. */
+        const len = cfg.clip * 1000;
+        clearInterval(tickTimer);
+        tickTimer = setInterval(() => {
+          const el = performance.now() - round.t0;
+          setProgress(el / len);
+          if (el >= len) { clearInterval(tickTimer); tickTimer = 0; if (phase === 'playing') clipDone(); }
+        }, 40);
+      }
+      /* The next film's still is fetched now, so it is ready when its turn comes. */
+      const nx = rounds[idx + 1];
+      if (nx && nx.song.frame && framePick(nx)) new Image().src = frameUrl(nx.pic);
+    };
+    const show = () => { img.classList.toggle('crop', !/\/maxres\d$/.test(round.pic)); img.src = frameUrl(round.pic); };
+    if (framePick(round)) show(); else fail();
+  }
+
   function loadClip() {
     const round = cur;
+    if (round.song.frame) return loadFrame(round);
     try { audio.volume = elVol(); } catch (e) {}
     /* In a lobby game the song keeps going, round and round, until the next question. */
     audio.loop = cfg.mode === 'host';
@@ -1569,6 +1662,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 
   function replay() {
     if (!cur) return;
+    /* A picture has nothing to replay; the button only comes back when the pictures will not load. */
+    if (cur.song.frame && phase !== 'stuck') return;
+    if (cur.song.frame) { $('replay').hidden = true; $('qreplay').hidden = true; cur.gone = []; }
     clearInterval(countTimer); clearTimeout(autoTimer); countTimer = autoTimer = 0;
     if (phase === 'stuck' && cfg.guess === 'lyric' && !cur.ly) { idx--; nextRound(); return; }
     if (phase === 'stuck') { failStreak = 0; cur.retried = false; phase = 'loading'; setStatus('Loading clip'); loadClip(); return; }
@@ -2022,7 +2118,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function hostBroadcast() {
     if (!H) return;
     clearTimeout(H.pingT); H.pingT = 0;
-    const st = { k: 's', seq: ++H.seq, ph: H.ph, r: idx, n: rounds.length, lim: cfg.limit, ids: [...H.players.keys()], snd: cfg.phones ? 1 : 0 };
+    const st = { k: 's', seq: ++H.seq, ph: H.ph, r: idx, n: rounds.length, lim: cfg.limit, ids: [...H.players.keys()], snd: cfg.phones && !isFrame(cfg.src) ? 1 : 0 };
+    /* A movie frame round: the still each phone shows. */
+    if (cur && cur.song.frame && cur.pic && ['load', 'q', 'rv'].includes(H.ph)) st.img = frameUrl(cur.pic);
     if (cfg.phones && cur && cur.song.pv && ['load', 'sing', 'q', 'rv'].includes(H.ph)) st.pv = cur.song.pv;
     /* How far into the song the host is, for phones playing it and for phones following the words. */
     if (cur && ['sing', 'q', 'rv'].includes(H.ph)) st.at = +audio.currentTime.toFixed(2);
@@ -2212,7 +2310,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function playerClock() {
     const st = P && P.st;
     if (!st || st.ph !== 'q' || P.tq || (st.ly && st.ly.rows)) return;
-    const now = performance.now(), waiting = st.snd && st.pv && !P.mute && !P.blocked;
+    const now = performance.now(), waiting = st.img ? P.imgOk !== st.img : st.snd && st.pv && !P.mute && !P.blocked;
     if (!waiting || now - P.qAt > 4000) { P.tq = now; renderPlayer(); }
   }
   pAudio.addEventListener('playing', () => {
@@ -2233,6 +2331,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* Between songs and between games nothing is answered yet, so an answer from the game before cannot be sent again. */
     if (st.ph === 'load' || st.ph === 'lobby' || st.ph === 'end') { P.r = -1; P.ans = null; P.stopR = -1; P.cutR = -1; }
     if (st.at != null) P.atAt = performance.now();
+    /* A movie frame: this phone fetches the still as soon as it hears of it, and its answer clock starts once the still is on its screen. */
+    if (st.img && P.img !== st.img) {
+      const url = st.img, el = $('pl-frame');
+      P.img = url; P.imgOk = '';
+      el.onload = () => { if (!P || P.img !== url || el.naturalWidth < 200) return; P.imgOk = url; playerClock(); renderPlayer(); };
+      el.classList.toggle('crop', !/\/maxres\d\.jpg$/.test(url));
+      el.src = url;
+    }
     if (!P.in && st.ph !== 'closed') playerSay();
     if (st.ph === 'q') {
       /* With a timed lyric, a phone whose song has already stopped started its clock then. */
@@ -2297,7 +2403,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const answered = !!st && st.ph === 'q' && ((P.ans && P.ans.r === st.r) || (st.got || []).includes(P.pid));
     const late = !!st && st.ph === 'q' && !answered && performance.now() > P.deadline;
     const waited = performance.now() - P.t0 > 7000;
-    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!P.tq, P.stopR === st.r].join('|') : 'none|' + waited;
+    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!P.tq, P.stopR === st.r, st.img || '', P.imgOk === st.img].join('|') : 'none|' + waited;
     if (key === P.key) return;
     P.key = key;
     /* Where the answers sit now, so the page can be held still when things above them change. */
@@ -2310,14 +2416,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('pl-test').hidden = snd.hidden || st.ph !== 'lobby';
     snd.textContent = P.blocked ? 'Tap to hear the song' : P.mute ? 'Sound is off. Tap to turn on' : 'Sound is on. Tap to mute';
     snd.classList.toggle('need', !!P.blocked);
-    paintStar('pl-star', st && st.ph === 'rv' && P.in && st.song ? { t: st.song[0], a: st.song[1], y: st.song[2], id: st.song[4] || 0 } : null);
+    paintStar('pl-star', st && st.ph === 'rv' && P.in && st.song ? { t: st.song[0], a: st.song[1], y: st.song[2], id: st.song[4] || 0, frame: !!st.img } : null);
     renderStars();
     const big = $('pl-big'), sub = $('pl-sub');
     big.className = 'big'; big.textContent = ''; sub.textContent = '';
     $('pl-q').hidden = true; hideBoards('pl-'); $('pl-timer').hidden = false;
     if (mine) P.score = mine[1]; else if (st && st.ph === 'lobby') P.score = 0;
-    const inGame = !!st && ['load', 'sing', 'q', 'rv'].includes(st.ph);
-    $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `Song ${st.r + 1} of ${st.n}` : `Code ${P.code}`;
+    const inGame = !!st && ['load', 'sing', 'q', 'rv'].includes(st.ph), pic = inGame && !!st.img;
+    $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `${pic ? 'Film' : 'Song'} ${st.r + 1} of ${st.n}` : `Code ${P.code}`;
+    /* The still is up from the moment it has loaded until the next film. */
+    const pf = $('pl-frame'), picOn = pic && P.in && P.imgOk === st.img && (st.ph === 'q' || st.ph === 'rv');
+    if (pf.hidden === picOn) pf.hidden = !picOn;
+    $('pl-round-title').textContent = pic ? 'This film' : 'This song';
     $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' ? `${fmt(P.score)} pts` : '';
     const options = (live, picked) => {
       box.textContent = '';
@@ -2359,7 +2469,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       big.textContent = `You\u2019re in, ${P.name}`;
       sub.textContent = `${n} ${n === 1 ? 'player' : 'players'} in the lobby. Waiting for the host to start.`;
     } else if (st.ph === 'load') {
-      big.textContent = 'Get ready'; sub.textContent = 'The song plays on the host\u2019s screen.';
+      big.textContent = 'Get ready'; sub.textContent = pic ? 'A picture from a film is coming.' : 'The song plays on the host\u2019s screen.';
     } else if (st.ph === 'q' && answered && st.ly) {
       big.textContent = 'Locked in'; sub.textContent = 'Waiting for the others.';
       lyShow(false);
@@ -2375,11 +2485,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       big.textContent = 'Listen'; sub.textContent = 'Type the missing words when the song stops.';
       lyShow(false);
     } else if (st.ph === 'q' && !P.tq) {
-      big.textContent = 'Listen'; sub.textContent = st.ly ? 'The lyric appears when the song starts on your phone.' : 'The answers appear when the song starts on your phone.';
+      big.textContent = pic ? 'Look' : 'Listen'; sub.textContent = pic ? 'The answers appear when the picture is on your phone.' : st.ly ? 'The lyric appears when the song starts on your phone.' : 'The answers appear when the song starts on your phone.';
     } else if (st.ph === 'q') {
       /* A heading is up from the start, so locking in swaps its words and moves nothing. */
       if (st.ly) { big.textContent = 'Finish the lyric'; sub.textContent = 'Type the missing words, then lock in.'; lyShow(true); }
-      else { big.textContent = 'Your pick?'; sub.textContent = 'Faster right answers score more.'; options(true); }
+      else { big.textContent = pic ? 'Which film?' : 'Your pick?'; sub.textContent = 'Faster right answers score more.'; options(true); }
     } else if (st.ph === 'rv' && st.ly) {
       const n = st.ly.n, hit = mine ? mine[3] : -1, right = hit === n;
       big.textContent = right ? `Correct, +${fmt(mine[0])}` : hit > 0 ? `${hit} of ${n} words, +${fmt(mine[0])}` : hit === 0 ? 'Not this time' : mine ? 'No answer' : 'The answer';
@@ -2393,8 +2503,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const right = !!mine && mine[3] === st.ok;
       big.textContent = right ? `Correct, +${fmt(mine[0])}` : mine && mine[3] >= 0 ? 'Not this time' : mine ? 'No answer' : 'The answer';
       big.classList.add(right ? 'good' : 'bad');
-      sub.textContent = `It was ${st.song[0]} by ${st.song[1]}.` + (mine ? ` You\u2019re ${ord(mine[2])} of ${st.ids.length} with ${fmt(mine[1])} points.` : '')
-        + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : ' Next song when the bar runs out.') : '');
+      sub.textContent = (pic ? `It was ${st.song[0]}${st.song[2] ? ` (${st.song[2]})` : ''}.` : `It was ${st.song[0]} by ${st.song[1]}.`) + (mine ? ` You\u2019re ${ord(mine[2])} of ${st.ids.length} with ${fmt(mine[1])} points.` : '')
+        + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : pic ? ' Next film when the bar runs out.' : ' Next song when the bar runs out.') : '');
       $('pl-timer').hidden = st.nx == null;
       options(false);
       if (st.rd) paintBoards('pl-', st.rd, st.top || [], P.name);
@@ -2420,9 +2530,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function showAnswer() {
     const s = cur.song;
     $('ans-title').textContent = s.t;
-    $('ans-artist').textContent = s.score && s.cue ? `\u201c${s.cue}\u201d \u00b7 ${s.a}` : s.a;
+    $('ans-artist').textContent = s.frame ? `Directed by ${s.a}` : s.score && s.cue ? `\u201c${s.cue}\u201d \u00b7 ${s.a}` : s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.score ? `No. ${s.place} among film scores` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.frame ? String(s.y || '') : s.score ? `No. ${s.place} among film scores` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.id) {
       meta.append(' \u00b7 ');
       const a = document.createElement('a');
@@ -2513,7 +2623,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       else b.classList.add('dim');
     });
     const fb = $('feedback');
-    fb.textContent = `${right ? `Correct, +${pts}` : timedOut ? 'Time\u2019s up' : 'Not this time'} \u00b7 ${cur.song.score ? cur.song.y : `No. ${cur.song.r} of ${cur.song.y}`}`;
+    fb.textContent = `${right ? `Correct, +${pts}` : timedOut ? 'Time\u2019s up' : 'Not this time'} \u00b7 ${cur.song.score || cur.song.frame ? cur.song.y : `No. ${cur.song.r} of ${cur.song.y}`}`;
     fb.className = 'feedback ' + (right ? 'good' : 'bad');
     $('score').textContent = `${score.toLocaleString('en-US')} pts`;
     phase = 'revealed';
