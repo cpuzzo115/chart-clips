@@ -509,7 +509,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 40.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Version 41.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -676,6 +676,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <script src="songs.js"></script>
 <script src="artists.js"></script>
 <script src="genres.js"></script>
+<script src="scores.js"></script>
 <script src="pop.js"></script>
 <script>
 (() => {
@@ -711,8 +712,20 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     s.k = 'genre|' + norm(s.genre) + '|' + norm(s.t) + '|' + norm(primary(s.a));
     return s;
   });
+  /* Movie scores (scores.js): [place, film, composer, trackId, previewUrl, artUrl, year, theme].
+     One more set, chosen like a genre: the film is the answer and the composer stands where
+     the artist does. Place is the film's standing among the best-known scores, 1 the most
+     famous, and the difficulty dial goes by it. */
+  const SCORES = 'Movie scores';
+  for (const a of window.SCORE_SONGS || []) {
+    const s = { genre: SCORES, score: true, place: a[0], r: 1, t: a[1], a: a[2], id: a[3] || 0, pv: a[4] || '', art: a[5] || '', y: a[6] || 0, cue: a[7] || '' };
+    s.k = 'score|' + norm(s.t);
+    s.fame = Math.max(100, 1000 - (s.place - 1) * 3);
+    GSONGS.push(s);
+  }
   const GENRES = [...new Set(GSONGS.map(s => s.genre))];
   const genreOf = src => String(src).startsWith('genre:') ? String(src).slice(6) : '';
+  const isScore = src => genreOf(src) === SCORES;
   const genreSongs = g => GSONGS.filter(s => s.genre === g);
   /* Sources where each song has its own artist, so players can guess the artist. */
   const manyArtists = src => src === 'charts' || src === 'all' || !!genreOf(src);
@@ -755,12 +768,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function fillYears() {
     const group = label => { const g = document.createElement('optgroup'); g.label = label; $('src').append(g); return g; };
-    if (GENRES.length) {
+    const sc = genreSongs(SCORES);
+    if (GENRES.some(g => g !== SCORES)) {
       const gg = group('Genres');
-      for (const g of GENRES) {
+      for (const g of GENRES.filter(g => g !== SCORES)) {
         const ys = genreSongs(g).map(s => s.y).filter(Boolean);
         gg.append(new Option(`${g}, ${genreSongs(g).length} songs` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
       }
+    }
+    if (sc.length) {
+      const ys = sc.map(s => s.y).filter(Boolean);
+      group('Movies').append(new Option(`Movie scores, ${sc.length} films (${Math.min(...ys)} to ${Math.max(...ys)})`, 'genre:' + SCORES));
     }
     if (ARTISTS.length) {
       const ag = group('Artists');
@@ -803,8 +821,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     let from = +$('from').value, to = +$('to').value;
     if (from > to) [from, to] = [to, from];
     const r = $('rounds').value;
-    const g = $('guess').value, guess = mode() === 'host' && (g === 'artist' || g === 'lyric') ? g : 'song';
     let src = $('src').value || 'charts';
+    /* A film score has no words to finish. */
+    const g = $('guess').value, guess = mode() === 'host' && (g === 'artist' || (g === 'lyric' && !isScore(src))) ? g : 'song';
     /* One artist's songs all have the same answer, so guessing the artist mixes them all. */
     if (guess === 'artist' && !manyArtists(src)) src = 'all';
     return {
@@ -856,7 +875,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* Guessing the artist needs more than one artist in play. */
     if (mode() === 'host' && $('guess').value === 'artist' && !manyArtists($('src').value)) $('src').value = 'all';
     yearOptions();
-    const c = readCfg(), kind = c.src === 'charts' ? 'charts' : genreOf(c.src) ? 'genre' : 'artist';
+    const scoring = isScore($('src').value), go = $('guess').options;
+    if (scoring && $('guess').value === 'lyric') $('guess').value = 'song';
+    go[0].textContent = scoring ? 'The film' : 'The song title';
+    go[1].textContent = scoring ? 'The composer (no film shown)' : 'The artist (no song title shown)';
+    go[2].hidden = go[2].disabled = scoring;
+    $('artist').nextElementSibling.textContent = scoring ? 'Show the composer next to each answer choice' : 'Show the artist next to each answer choice';
+    const c = readCfg(), kind = c.src === 'charts' ? 'charts' : scoring ? 'score' : genreOf(c.src) ? 'genre' : 'artist';
     document.querySelectorAll('[data-for], [data-src], [data-not]').forEach(el => {
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || el.dataset.not === c.guess;
     });
@@ -873,7 +898,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} songs in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
+      ? `${n} ${kind === 'score' ? 'film scores' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -912,7 +937,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const titles = new Set([norm(song.t)]), near = [], far = [];
       for (const x of shuffle(genreSongs(song.genre), rng)) {
         if (titles.has(norm(x.t))) continue;
-        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= 2 ? near : far).push(x);
+        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= (song.score ? 10 : 2) ? near : far).push(x);
       }
       return shuffle([song, ...near.concat(far).slice(0, 3)], rng);
     }
@@ -939,14 +964,15 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const span = Math.max(1, (c.src === 'charts' || genreOf(c.src) ? c.top : c.atop) - 1);
     /* An artist's list runs as deep as that artist has songs, so each is measured against its own length. */
     const own = s => Math.min(1, (s.r - 1) / (s.set ? Math.max(1, Math.min(c.atop, ASIZE[s.set]) - 1) : span));
-    const known = pool.map(s => POP[s.id]).filter(Boolean).sort((a, b) => b - a);
+    const known = pool.map(s => s.fame || POP[s.id]).filter(Boolean).sort((a, b) => b - a);
     const bySet = new Map();
     for (const s of pool) if (s.set && POP[s.id]) { if (!bySet.has(s.set)) bySet.set(s.set, []); bySet.get(s.set).push(POP[s.id]); }
     for (const a of bySet.values()) a.sort((x, y) => y - x);
     const guess = s => known.length ? known[Math.min(known.length - 1, Math.floor(known.length * (0.5 + own(s) / 2)))] : 1000 * (1 - own(s));
     const out = new Map();
     for (const s of pool) {
-      let v = POP[s.id] || 0;
+      /* A film score goes by its place among the best-known scores, not by how much its theme is played. */
+      let v = s.fame || POP[s.id] || 0;
       if (s.set && s.r <= 50) { const a = bySet.get(s.set); if (a && a.length) v = Math.max(v, a[Math.min(a.length - 1, s.r - 1)]); }
       out.set(s, v || guess(s));
     }
@@ -2386,9 +2412,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function showAnswer() {
     const s = cur.song;
     $('ans-title').textContent = s.t;
-    $('ans-artist').textContent = s.a;
+    $('ans-artist').textContent = s.score && s.cue ? `\u201c${s.cue}\u201d \u00b7 ${s.a}` : s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.score ? `No. ${s.place} among film scores` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.id) {
       meta.append(' \u00b7 ');
       const a = document.createElement('a');
@@ -2479,7 +2505,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       else b.classList.add('dim');
     });
     const fb = $('feedback');
-    fb.textContent = `${right ? `Correct, +${pts}` : timedOut ? 'Time\u2019s up' : 'Not this time'} \u00b7 No. ${cur.song.r} of ${cur.song.y}`;
+    fb.textContent = `${right ? `Correct, +${pts}` : timedOut ? 'Time\u2019s up' : 'Not this time'} \u00b7 ${cur.song.score ? cur.song.y : `No. ${cur.song.r} of ${cur.song.y}`}`;
     fb.className = 'feedback ' + (right ? 'good' : 'bad');
     $('score').textContent = `${score.toLocaleString('en-US')} pts`;
     phase = 'revealed';
