@@ -514,7 +514,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 49.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 50.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -998,6 +998,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         if (titles.has(norm(x.t))) continue;
         titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= (song.score || song.frame ? 10 : 2) ? near : far).push(x);
       }
+      /* For a film the wrong answers are films about as well known as the right one, so a
+         little-known film is never the odd one out among famous names, nor the other way round. */
+      if (song.place && near.length + far.length > 3) {
+        const pool = near.length >= 12 ? near : near.concat(far), gap = x => Math.abs(x.place - song.place);
+        const close = pool.slice().sort((p, q) => gap(p) - gap(q)).slice(0, 12);
+        return shuffle([song, ...shuffle(close, rng).slice(0, 3)], rng);
+      }
       return shuffle([song, ...near.concat(far).slice(0, 3)], rng);
     }
     const pick = span => {
@@ -1175,7 +1182,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     'E.T. the Extra-Terrestrial': ['E.T.', 'ET the Extra Terrestrial'],
     'Se7en': ['Seven'],
     'Terminator 2: Judgment Day': ['T2'],
-    'Raiders of the Lost Ark': ['Indiana Jones', 'Indiana Jones and the Raiders of the Lost Ark'],
+    'Raiders of the Lost Ark': ['Indiana Jones and the Raiders of the Lost Ark'],
+    'Dilwale Dulhania Le Jayenge': ['DDLJ'],
+    'L\u00e9on: The Professional': ['Leon'],
     "Harry Potter and the Sorcerer's Stone": ["Harry Potter and the Philosopher's Stone", "Philosopher's Stone"],
     'Monsters, Inc.': ['Monsters Incorporated'],
     'The Lord of the Rings: The Fellowship of the Ring': ['Fellowship'],
@@ -1222,15 +1231,36 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   };
   /* A film's name without the year some of the scores carry: "King Kong (1933)". */
   const filmName = t => String(t).replace(/\s*\(\d{4}\)\s*$/, '');
-  const filmKey = s => { const w = lyWords(s); return w.length > 1 && FILM_ART.has(w[0]) ? w.slice(1) : w; };
+  /* "Rocky IV" and "Rocky 4" are one answer. */
+  const FILM_ROMAN = { ii: 'two', iii: 'three', iv: 'four', vi: 'six', vii: 'seven', viii: 'eight', ix: 'nine' };
+  const filmKey = s => { const w = lyWords(s).map(x => FILM_ROMAN[x] || x); return w.length > 1 && FILM_ART.has(w[0]) ? w.slice(1) : w; };
   const FILM_SETS = new Map();
   const filmParts = name => name.split(/\s*:\s+|\s+[\u2013\u2014-]\s+/);
-  /* Every film name in a set, run together, and with them the first half of a name that more than
-     one film there begins with ("The Lord of the Rings"), which on its own says none of them. */
+  /* A name in pieces: its stretches of words, and the number of its part, chapter or volume if
+     it has one. "John Wick: Chapter 3 - Parabellum" is "John Wick", "Parabellum" and 3. */
+  const FILM_NUM = /^(.*?)\s*\b(?:vol\.?|volume|part|episode|chapter)\s+(\w+)$/i, FILM_AND = /^(.+?)\s+(?:and|&)\s+the\s+(.+)$/i;
+  function filmBits(name) {
+    const texts = []; let num = '';
+    for (const p of filmParts(name)) { const m = p.match(FILM_NUM); if (m) { num = m[2]; if (m[1].trim()) texts.push(m[1].trim()); } else texts.push(p); }
+    return { texts, num };
+  }
+  /* The pieces of a name that other films may share: "Harry Potter", "The Lord of the Rings",
+     and what stands before a part number. */
+  function filmHeads(name) {
+    const { texts, num } = filmBits(name), out = [];
+    if (!texts.length) return out;
+    if (texts.length > 1 || num) out.push(texts[0]);
+    if (num) out.push(...texts.slice(1));
+    const m = texts[0].match(FILM_AND);
+    if (m) { out.push(m[1]); if (num) out.push(m[2]); }
+    return out;
+  }
+  /* Every film name in a set, run together, and with them any piece that more than one film
+     there shares, which on its own says none of them. */
   function filmNames(genre) {
     if (!FILM_SETS.has(genre)) {
       const names = genreSongs(genre).map(s => filmName(s.t)), set = new Set(names.map(n => filmKey(n).join(''))), heads = new Map();
-      for (const n of names) { const p = filmParts(n); if (p.length === 2) { const j = filmKey(p[0]).join(''); heads.set(j, (heads.get(j) || 0) + 1); } }
+      for (const n of new Set(names)) for (const j of new Set(filmHeads(n).map(h => filmKey(h).join('')))) heads.set(j, (heads.get(j) || 0) + 1);
       for (const [j, c] of heads) if (c > 1) set.add(j);
       FILM_SETS.set(genre, set);
     }
@@ -1240,18 +1270,20 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function filmForms(song) {
     const name = filmName(song.t), full = filmKey(name), others = filmNames(song.genre), out = [full];
     const add = (text, min, mine) => { const w = filmKey(text), j = w.join(''); if (w.length >= min && j && (mine || !others.has(j)) && !out.some(o => o.join('') === j)) out.push(w); };
-    const parts = filmParts(name);
-    if (parts.length === 2) {
-      add(parts[0], full.length >= 4 ? 1 : 2);
-      if (!/^(vol|volume|part|episode|chapter)\b/i.test(parts[1])) add(parts[1], 2);
-    } else {
-      const m = name.match(/^(.+?)\s+(?:and|&)\s+the\s+(.+)$/i);
-      if (m) { add(m[1], 2); add(m[2], 2); }
-    }
+    const { texts, num } = filmBits(name), n = num ? ' ' + num : '';
+    const head = texts[0] || '', sub = texts.length > 1 ? texts[texts.length - 1] : '';
+    /* The series name, where no other film there has it, and the series name with the number. */
+    if (texts.length > 1 || num) add(head, full.length >= 4 ? 1 : 2);
+    if (num) add(head + n, 2);
+    /* What comes after the colon: "The Two Towers", or one long word such as "Ragnarok". */
+    if (sub) { const w = filmKey(sub); add(sub, w.length === 1 && w[0].length >= 5 ? 1 : 2); if (num) add(sub + n, 2); }
+    const m = head.match(FILM_AND);
+    if (m) { add(m[1], 2); add(m[2], 2); if (num) add(m[2] + n, 2); }
     for (const a of FILM_ALIAS[name] || []) add(a, 1, true);
     return out;
   }
   /* All n marks, or none. */
+  const FILM_NUMBER = /^(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten)$/;
   function gradeFilm(song, typed, n) {
     const U = filmKey(typed).slice(0, 14), uj = U.join('');
     if (!uj) return 0;
@@ -1259,6 +1291,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* The name of another film in the set is a wrong answer, however close the two are ("Alien", "Aliens"). */
     if (filmNames(song.genre).has(uj) && !forms.some(T => T.join('') === uj)) return 0;
     for (const T of forms) {
+      /* A number that is not in the name is a different film: "John Wick 4" is not "John Wick". */
+      if (U.some(w => FILM_NUMBER.test(w) && !T.includes(w))) continue;
       const tj = T.join(''), L = Math.max(tj.length, uj.length), tol = L <= 4 ? 0 : L <= 8 ? 1 : L <= 14 ? 2 : 3;
       if (tj === uj || (tol && tj[0] === uj[0] && lyDist(tj, uj) <= tol)) return n;
       /* Or every word of the name, in order, with no more than two other words typed around them. */
