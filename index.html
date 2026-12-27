@@ -152,6 +152,16 @@ button { cursor: pointer; }
 .bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
 .bar #quit { justify-self: start; }
 .bar-end { justify-self: end; display: flex; align-items: center; gap: 10px; }
+.bar-start { justify-self: start; display: flex; align-items: center; gap: 10px; }
+.bar-start .btn, .bar-end .btn { white-space: nowrap; }
+/* A host on a phone: the song count gets a row of its own, above the buttons. */
+@media (max-width: 520px) {
+  #play.host .bar { grid-template-columns: auto 1fr; row-gap: 8px; }
+  #play.host .bar .count { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+  #play.host .bar-end { flex-wrap: wrap; justify-content: flex-end; }
+}
+/* A paused game: nothing to read or look at until it goes on. */
+#play.paused #options, #play.paused #frame, #play.paused #lyric { visibility: hidden; }
 .bar .count { font-weight: 600; }
 .bar .score { font-family: var(--display); font-weight: 800; color: var(--gold); font-size: 1.2rem; text-align: right; }
 .bar .score:empty { display: none; }
@@ -530,7 +540,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 58.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 59.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -622,7 +632,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <!-- ============ PLAY ============ -->
 <main class="view" id="play" hidden>
   <div class="bar">
-    <button class="btn small" id="quit" type="button">End game</button>
+    <span class="bar-start"><button class="btn small" id="quit" type="button">End game</button><button class="btn small" id="pause" type="button" hidden>Pause</button></span>
     <span class="count" id="count">Song 1 of 10</span>
     <span class="bar-end"><span class="score" id="score"></span><button class="btn small" id="fs" type="button" hidden>Full screen</button></span>
   </div>
@@ -1790,7 +1800,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      (plSync), waits for that same instant. */
   const GO_LEAD = 1000, HOLD_MAX = 2500;
   function hostCue(round, start) {
-    if (!H || H.go || (H.hold && H.hold.round === round)) return;
+    if (!H || H.pz || H.go || (H.hold && H.hold.round === round)) return;
     H.hold = { round, start, at: performance.now() };
     clearTimeout(H.holdT);
     H.holdT = setTimeout(hostHold, HOLD_MAX + 30);
@@ -1873,7 +1883,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       round.retried = true;
       setStatus('Loading clip');
       const ok = await findPreview(round.song);
-      if (cur !== round) return;
+      if (cur !== round || phase === 'paused') return;
       if (ok) { audio.src = round.song.pv; tryPlay(); watchLoad(round, true); return; }
     }
     failStreak++;
@@ -1931,6 +1941,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
 
   function nextRound() {
+    if (H) H.pz = null;
     clearTimers();
     audio.pause();
     idx++;
@@ -1986,7 +1997,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function lyricWait(round) {
     setStatus('Finding the lyric');
     lyricReady(round).then(res => {
-      if (cur !== round || !H) return;
+      if (cur !== round || !H || H.pz) return;
       if (res === 'ok') { idx--; nextRound(); }
       else if (res === 'net') {
         phase = 'stuck'; setStatus('Can\u2019t reach the lyrics');
@@ -2074,13 +2085,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (round.song.pv) { audio.src = clipSrc(round.song.pv); tryPlay(); watchLoad(round); return; }
     round.retried = true;
     findPreview(round.song).then(ok => {
-      if (cur !== round) return;
+      if (cur !== round || phase === 'paused') return;
       if (ok) { audio.src = round.song.pv; tryPlay(); watchLoad(round, true); } else { recover(round); }
     });
   }
 
   function replay() {
-    if (!cur) return;
+    if (!cur || (H && H.pz)) return;
     /* A picture has nothing to replay; the button only comes back when the pictures will not load. */
     if (cur.song.frame && phase !== 'stuck') return;
     if (cur.song.frame) { $('replay').hidden = true; $('qreplay').hidden = true; cur.gone = []; }
@@ -2230,7 +2241,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     renderLobby(); hostPing();
   }
   function hostPick(i) {
-    if (!H || H.ph !== 'q' || cfg.guess === 'lyric' || !cur || !cur.t0 || !H.players.has('host') || H.got.has('host')) return;
+    if (!H || H.pz || H.ph !== 'q' || cfg.guess === 'lyric' || !cur || !cur.t0 || !H.players.has('host') || H.got.has('host')) return;
     H.got.set('host', { c: i, secs: Math.max(0, Math.min(cfg.limit, (performance.now() - cur.t0) / 1000)) });
     hostFeedback();
     if (H.got.size >= H.players.size) hostReveal(); else hostPing();
@@ -2239,7 +2250,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function hostType(e) {
     if (e) e.preventDefault();
     const txt = $('lyric-in').value.replace(/\s+/g, ' ').trim().slice(0, 60);
-    if (!txt || !H || H.ph !== 'q' || !cur || !cur.ly || !cur.t0 || !H.players.has('host') || H.got.has('host')) return;
+    if (!txt || !H || H.pz || H.ph !== 'q' || !cur || !cur.ly || !cur.t0 || !H.players.has('host') || H.got.has('host')) return;
     H.got.set('host', { txt, hit: gradeTyped(cur, txt), secs: Math.max(0, Math.min(cfg.limit, (performance.now() - cur.t0) / 1000)) });
     $('lyric-in').disabled = true; $('lyric-go').disabled = true;
     hostFeedback();
@@ -2391,7 +2402,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       renderLobby(); hostFeedback(); hostPing();
     } else if (m.k === 'a') {
       if (H.got.has(m.pid)) return hostPing();
-      if (H.ph !== 'q' || m.r !== idx || !cur || !cur.t0 || !H.players.has(m.pid)) return;
+      if (H.pz || H.ph !== 'q' || m.r !== idx || !cur || !cur.t0 || !H.players.has(m.pid)) return;
       /* Speed is timed on the phone, so a slow connection does not cost points, within reason: up to 6 seconds behind the host's screen. */
       const el = (performance.now() - cur.t0) / 1000;
       const secs = Math.max(0, Math.min(cfg.limit, el, Math.max(Number(m.ms) / 1000 || 0, el - 6)));
@@ -2443,6 +2454,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* The line comes up as the song starts, the moment the clock does. */
     if (cfg.guess === 'lyric') { $('lyric').hidden = false; if (H.players.has('host')) $('lyric-in').focus({ preventScroll: true }); }
     hostFeedback(); hostBroadcast();
+    hostClockRun();
+  }
+  function hostClockRun() {
     clearInterval(quizTimer);
     quizTimer = setInterval(() => {
       const left = cfg.limit - (performance.now() - cur.t0) / 1000;
@@ -2450,6 +2464,49 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       if (left <= 0) hostReveal();
     }, 100);
   }
+  /* Pause. The host can stop a lobby game at any moment: the song and the clock stop on
+     every screen, and the answers, the lyric and the picture go out of sight, so a pause
+     gives nobody thinking time. Resume carries on from the same point; a song that was
+     still loading is loaded again. */
+  function paintPause() {
+    const on = !!H && !!H.pz, b = $('pause');
+    b.hidden = !(cfg && cfg.mode === 'host' && H && ['load', 'sing', 'q', 'rv'].includes(H.ph));
+    b.textContent = on ? 'Resume' : 'Pause';
+    b.classList.toggle('primary', on);
+    $('play').classList.toggle('paused', on && H.ph !== 'rv');
+  }
+  function hostPause() {
+    if (!H || H.pz || !cfg || cfg.mode !== 'host' || !cur || !['load', 'sing', 'q', 'rv'].includes(H.ph)) return;
+    const now = performance.now(), st = $('status');
+    H.pz = { at: now, status: st.textContent, big: st.classList.contains('count'), playing: !audio.paused, left: 0 };
+    if (H.ph === 'load') {
+      /* Nothing has started yet: a start that has been named is taken back. */
+      clearTimeout(H.goT); clearTimeout(H.holdT); clearTimeout(loadT); H.hold = null; H.go = 0;
+      phase = 'paused';
+    } else if (H.ph === 'q') { clearInterval(quizTimer); quizTimer = 0; }
+    else if (H.ph === 'rv' && H.nextEnd) {
+      H.pz.left = Math.max(0, H.nextEnd - now); H.nextEnd = 0;
+      clearInterval(countTimer); countTimer = 0;
+      $('qnext').textContent = $('qnext').textContent.replace(/ in \d+$/, '');
+    }
+    audio.pause(); $('disc').classList.remove('playing');
+    setStatus('Paused');
+    hostBroadcast();
+  }
+  function hostResume() {
+    if (!H || !H.pz) return;
+    const z = H.pz, now = performance.now();
+    H.pz = null;
+    if (H.ph === 'load') { idx--; nextRound(); return; }
+    setStatus(z.status, z.big);
+    /* The time spent paused is not on anyone's clock. */
+    if ((H.ph === 'q' || H.ph === 'sing') && cur.t0) cur.t0 += now - z.at;
+    if (H.ph === 'q') hostClockRun();
+    if (H.ph === 'rv' && z.left && cfg.next > 0) nextCountdown(Math.max(3000, z.left));
+    if (z.playing) tryPlay();
+    hostBroadcast();
+  }
+  function togglePause() { if (H && H.pz) hostResume(); else hostPause(); }
   function standings() {
     const arr = [...H.players].map(([pid, p]) => ({ pid, p }));
     arr.sort((a, b) => b.p.score - a.p.score || a.p.name.localeCompare(b.p.name));
@@ -2531,13 +2588,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('timer').hidden = true;
     $('qreplay').hidden = true; $('qnext').hidden = false;
     $('qnext').focus({ preventScroll: true });
-    if (cfg.next > 0) nextCountdown();
+    if (cfg.next > 0 && !H.pz) nextCountdown();
     if (heldY != null) window.scrollBy(0, anchor.getBoundingClientRect().top - heldY);
     hostBroadcast();
   }
   /* After the answer, a bar runs down to the next song, so the room knows when to hush. */
-  function nextCountdown() {
-    const total = cfg.next * 1000, end = performance.now() + total, label = $('qnext').textContent;
+  function nextCountdown(ms) {
+    const total = cfg.next * 1000, end = performance.now() + (ms > 0 ? ms : total), label = $('qnext').textContent.replace(/ in \d+$/, '');
     H.nextEnd = end;
     $('timer').hidden = false; $('timer').classList.remove('low');
     clearInterval(countTimer);
@@ -2555,6 +2612,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      reloads or drops a message catches up on its own. */
   function hostBroadcast() {
     if (!H) return;
+    paintPause();
     clearTimeout(H.pingT); H.pingT = 0;
     const st = { k: 's', seq: ++H.seq, ph: H.ph, r: idx, n: rounds.length, lim: cfg.limit, ids: [...H.players.keys()], snd: cfg.phones && !isFrame(cfg.src) ? 1 : 0 };
     /* A movie frame round: the still each phone shows. */
@@ -2575,7 +2633,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       if (cur.ly.rows) { st.ly.rows = cur.ly.rows; st.ly.stop = cur.ly.stop; }
     }
     if (cur && !lyric && (tp === 'q' || tp === 'rv')) st.o = cur.options.map(o => cfg.guess === 'artist' ? [who(o)] : cfg.artist ? [o.t, o.a] : [o.t]);
-    if (cur && H.ph === 'q') { st.left = Math.max(0, Math.round(cfg.limit * 1000 - (performance.now() - cur.t0))); st.got = [...H.got.keys()]; }
+    if (H.pz) st.pz = 1;
+    if (cur && H.ph === 'q') { st.left = Math.max(0, Math.round(cfg.limit * 1000 - ((H.pz ? H.pz.at : performance.now()) - cur.t0))); st.got = [...H.got.keys()]; }
     if (H.ph === 'rv' || H.ph === 'end') {
       const all = standings(); st.res = {};
       for (const x of all) st.res[x.pid] = [x.p.last, x.p.score, x.rank, x.p.c].concat(lyric ? [x.p.said || ''] : []);
@@ -2674,7 +2733,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      picture loaded, so the host can name the start. Said again until the start is named. */
   function plReady() {
     const st = P && P.st;
-    if (!st || st.ph !== 'load' || st.go || !P.in) return;
+    if (!st || st.pz || st.ph !== 'load' || st.go || !P.in) return;
     const sound = !!(st.snd && st.pv && !P.mute && !P.blocked);
     const ok = st.img ? P.imgOk === st.img : !sound || (P.preOn === st.pv && !pAudio.paused && pAudio.readyState >= 3);
     const now = performance.now();
@@ -2797,6 +2856,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const st = P.st;
     if (testing && st && st.ph !== 'lobby') stopTest();
     if (!st || !st.snd || P.mute || !['load', 'sing', 'q', 'rv'].includes(st.ph)) { clearTimeout(pStop); pAudio.pause(); return; }
+    /* A paused game is quiet; when it goes on, the song picks up where the host's copy is. */
+    if (st.pz) { clearTimeout(pStop); pAudio.pause(); P.pzSnd = true; if (st.ph === 'load') P.preOn = ''; return; }
+    if (P.pzSnd) {
+      P.pzSnd = false;
+      if (st.pv && P.pv === st.pv && ['sing', 'q', 'rv'].includes(st.ph) && P.played === st.r && P.cutR !== st.r) playClipOnPhone(st);
+    }
     if (st.pv && P.pv !== st.pv) { P.pv = st.pv; P.played = -1; clearTimeout(pStop); pAudio.pause(); pAudio.src = clipSrc(st.pv); pAudio.load(); }
     if (st.ph === 'load' && !st.pv) pAudio.pause();
     /* While the host gets ready, this phone starts its own copy with no sound, so it is
@@ -2826,7 +2891,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function playerLyric() {
     const st = P && P.st, ly = st && st.ly;
-    if (!ly || !ly.rows || !P.in || (st.ph !== 'sing' && st.ph !== 'q') || P.stopR === st.r) return;
+    if (!ly || !ly.rows || !P.in || st.pz || (st.ph !== 'sing' && st.ph !== 'q') || P.stopR === st.r) return;
     const now = performance.now(), own = plOwn(st), t = plLyT(st);
     /* A song that will not load stops holding the answers back 4 seconds after the host's has stopped. */
     const there = own ? t >= ly.stop - 0.04 || (st.ph === 'q' && now - P.qAt > 4000) : st.ph === 'q';
@@ -2842,7 +2907,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      the answers back after 4 seconds. */
   function playerClock() {
     const st = P && P.st;
-    if (!st || st.ph !== 'q' || P.tq || (st.ly && st.ly.rows)) return;
+    if (!st || st.pz || st.ph !== 'q' || P.tq || (st.ly && st.ly.rows)) return;
     const now = performance.now(), waiting = st.img ? P.imgOk !== st.img : st.snd && st.pv && !P.mute && !P.blocked;
     if (!waiting || now - P.qAt > 4000) { P.tq = now; renderPlayer(); }
   }
@@ -2871,11 +2936,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.k !== 's' || !Array.isArray(st.ids)) return;
     if (st.seq <= P.seq && st.seq > P.seq - 40) return;      /* a copy from another relay */
     /* The host has taken back the start it named (its song stalled): wait for the next one. */
-    if (st.ph === 'load' && !st.go && P.goR === st.r) { clearTimeout(P.goTimer); P.goR = -1; P.goAt = 0; if (P.preOn === st.pv) hush(pAudio, true); }
+    if (st.ph === 'load' && !st.go && P.goR === st.r) { clearTimeout(P.goTimer); P.goR = -1; P.goAt = 0; P.played = -1; if (P.preOn === st.pv) hush(pAudio, true); }
     /* This phone has already started the question that a late 'get ready' message announces. */
     if (st.ph === 'load' && st.go && P.goAt && P.goR === st.r && P.goT === st.go) plStarted(st);
     if (!['load', 'sing', 'q'].includes(st.ph)) { clearTimeout(P.goTimer); P.goR = -1; P.goAt = 0; }
     P.seq = st.seq; P.st = st; P.seen = performance.now();
+    /* The host has paused: this phone's clock stops too, and goes on from where it was. */
+    if (st.pz && !P.pzAt) P.pzAt = performance.now();
+    else if (!st.pz && P.pzAt) { const d = performance.now() - P.pzAt; P.pzAt = 0; if (P.tq) P.tq += d; P.qAt += d; if (P.stopAt) P.stopAt += d; }
     P.in = st.ids.includes(P.pid);
     /* What comes next is fetched now, to be ready when its turn comes. */
     if (st.nv && st.snd && !P.mute) clipGet(st.nv);
@@ -2907,7 +2975,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function playerAnswer(i) {
     const st = P && P.st;
-    if (!st || st.ph !== 'q' || (P.ans && P.ans.r === st.r) || !P.tq || performance.now() > P.deadline) return;
+    if (!st || st.pz || st.ph !== 'q' || (P.ans && P.ans.r === st.r) || !P.tq || performance.now() > P.deadline) return;
     const msg = { k: 'a', pid: P.pid, r: st.r, c: i, ms: Math.round(performance.now() - P.tq) };
     P.ans = { r: st.r, c: i, msg };
     P.net.send(msg);
@@ -2916,7 +2984,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function playerType(e) {
     if (e) e.preventDefault();
     const st = P && P.st, txt = $('pl-lyric-in').value.replace(/\s+/g, ' ').trim().slice(0, 60);
-    if (!txt || !st || st.ph !== 'q' || !st.ly || (P.ans && P.ans.r === st.r) || !P.tq || performance.now() > P.deadline) return;
+    if (!txt || !st || st.pz || st.ph !== 'q' || !st.ly || (P.ans && P.ans.r === st.r) || !P.tq || performance.now() > P.deadline) return;
     const msg = { k: 'a', pid: P.pid, r: st.r, txt, ms: Math.round(performance.now() - P.tq) };
     P.ans = { r: st.r, txt, msg };
     P.net.send(msg);
@@ -2931,7 +2999,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* The clocks are compared a few times on joining, then every ten seconds. */
     if (now - P.pingAt > (P.off == null ? 1200 : P.syn.length < 6 ? 500 : 10000)) plPing();
     if (!P.in && now - P.said > 1500 && !(st && st.ph === 'closed')) playerSay();
-    if (st && st.ph === 'q') {
+    if (st && st.pz) {
+      /* The bar stands still while the game is paused. */
+    } else if (st && st.ph === 'q') {
       const left = (P.deadline - now) / 1000;
       $('pl-fill').style.transform = `scaleX(${Math.max(0, Math.min(1, left / st.lim))})`;
       $('pl-num').textContent = Math.ceil(Math.max(0, left));
@@ -2960,7 +3030,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const answered = !!st && st.ph === 'q' && ((P.ans && P.ans.r === st.r) || (st.got || []).includes(P.pid));
     const late = !!st && st.ph === 'q' && !answered && performance.now() > P.deadline;
     const waited = performance.now() - P.t0 > 7000;
-    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!P.tq, P.stopR === st.r, st.img || '', P.imgOk === st.img].join('|') : 'none|' + waited;
+    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!st.pz, !!P.tq, P.stopR === st.r, st.img || '', P.imgOk === st.img].join('|') : 'none|' + waited;
     if (key === P.key) return;
     P.key = key;
     /* Where the answers sit now, so the page can be held still when things above them change. */
@@ -2982,7 +3052,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const inGame = !!st && ['load', 'sing', 'q', 'rv'].includes(st.ph), pic = inGame && !!st.img;
     $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `${pic ? 'Film' : 'Song'} ${st.r + 1} of ${st.n}` : `Code ${P.code}`;
     /* The still is up from the moment it has loaded until the next film. */
-    const pf = $('pl-frame'), picOn = pic && P.in && P.imgOk === st.img && (st.ph === 'q' || st.ph === 'rv');
+    const pf = $('pl-frame'), picOn = pic && P.in && P.imgOk === st.img && (st.ph === 'rv' || (st.ph === 'q' && !st.pz));
     if (pf.hidden === picOn) pf.hidden = !picOn;
     $('pl-round-title').textContent = pic ? 'This film' : 'This song';
     $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' ? `${fmt(P.score)} pts` : '';
@@ -3027,6 +3097,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const n = st.ids.length;
       big.textContent = `You\u2019re in, ${P.name}`;
       sub.textContent = `${n} ${n === 1 ? 'player' : 'players'} in the lobby. Waiting for the host to start.`;
+    } else if (st.pz && ['load', 'sing', 'q'].includes(st.ph)) {
+      big.textContent = 'Paused'; sub.textContent = 'The host has paused the game.';
     } else if (st.ph === 'load') {
       big.textContent = 'Get ready'; sub.textContent = pic ? 'A picture from a film is coming.' : 'The song plays on the host\u2019s screen.';
     } else if (st.ph === 'q' && answered && st.ly) {
@@ -3058,7 +3130,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       sub.textContent = (mine && mine[4] && !right ? `You typed \u201c${mine[4]}\u201d. ` : '')
         + (st.ly.film && st.song ? `It was ${filmName(st.song[0])}${st.song[2] ? ` (${st.song[2]})` : ''}. ` : '')
         + (mine ? `You\u2019re ${ord(mine[2])} of ${st.ids.length} with ${fmt(mine[1])} points.` : '')
-        + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : pic ? ' Next film when the bar runs out.' : ' Next song when the bar runs out.') : '');
+        + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : pic ? ' Next film when the bar runs out.' : ' Next song when the bar runs out.') : st.pz ? ' The host has paused the game.' : '');
       $('pl-timer').hidden = st.nx == null;
       lyShow(false, st.ly.ans || '');
       if (st.rd) paintBoards('pl-', st.rd, st.top || [], P.name);
@@ -3067,7 +3139,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       big.textContent = right ? `Correct, +${fmt(mine[0])}` : mine && mine[3] >= 0 ? 'Not this time' : mine ? 'No answer' : 'The answer';
       big.classList.add(right ? 'good' : 'bad');
       sub.textContent = (pic ? `It was ${st.song[0]}${st.song[2] ? ` (${st.song[2]})` : ''}.` : `It was ${st.song[0]} by ${st.song[1]}.`) + (mine ? ` You\u2019re ${ord(mine[2])} of ${st.ids.length} with ${fmt(mine[1])} points.` : '')
-        + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : pic ? ' Next film when the bar runs out.' : ' Next song when the bar runs out.') : '');
+        + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : pic ? ' Next film when the bar runs out.' : ' Next song when the bar runs out.') : st.pz ? ' The host has paused the game.' : '');
       $('pl-timer').hidden = st.nx == null;
       options(false);
       if (st.rd) paintBoards('pl-', st.rd, st.top || [], P.name);
@@ -3204,6 +3276,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
 
   function endGame() {
+    if (H) H.pz = null;
     clearTimers(); audio.pause(); cur = null; phase = 'idle';
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     const quiz = cfg.mode === 'quiz', host = cfg.mode === 'host' && !!H;
@@ -3358,6 +3431,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     else if (back && savedMe().name) joinGame(back, savedMe().name);
   }
   $('quit').addEventListener('click', endGame);
+  $('pause').addEventListener('click', togglePause);
   $('tap').addEventListener('click', tryPlay);
   const canFs = !!(document.documentElement.requestFullscreen && document.fullscreenEnabled);
   $('fs').hidden = !canFs;
@@ -3382,6 +3456,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (cfg.mode === 'party' || cfg.mode === 'host') {
       if (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); if (phase === 'revealed') nextRound(); else if (cfg.mode === 'party') reveal(); }
       else if (cfg.mode === 'host' && /^[1-4]$/.test(e.key)) hostPick(+e.key - 1);
+      else if (cfg.mode === 'host' && (e.key === 'p' || e.key === 'P')) togglePause();
       else if (e.key === 'r' || e.key === 'R') replay();
       else if (e.key === 'f' || e.key === 'F') toggleFs();
     } else if (/^[1-4]$/.test(e.key)) {
