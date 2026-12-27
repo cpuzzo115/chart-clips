@@ -540,7 +540,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 59.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 60.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -567,6 +567,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   <label class="vol"><span>Song volume</span><input type="range" class="vol-range" min="0" max="300" step="10" value="100"><b class="vol-pct">100%</b></label>
   <button class="btn small vol-test" type="button">Test sound</button>
   <div class="start-row">
+    <button class="btn primary" id="lobby-resume" type="button" hidden>Resume game</button>
     <button class="btn primary" id="lobby-start" type="button" disabled>Start the game</button>
     <button class="btn" id="lobby-invite" type="button">Copy invite link</button>
   </div>
@@ -1642,6 +1643,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const audio = new Audio();
   audio.preload = 'auto';
   let cfg = null, rounds = [], idx = -1, cur = null, phase = 'idle', setNo = 1;
+  /* Rounds played before a game was resumed (see liveSave): they count in "Song 9 of 20". */
+  let roundBase = 0;
   let score = 0, results = [], failStreak = 0;
   let tickTimer = 0, countTimer = 0, autoTimer = 0, quizTimer = 0, toastTimer = 0, wakeLock = null;
   let loadT = 0;
@@ -1810,7 +1813,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      the start is named once they all have, so nobody's answers come up late; a phone that
      takes longer than two and a half seconds is not waited for. Phones that have gone quiet,
      that run an older copy of this page, or that were late twice running are not counted. */
-  const holdsFor = (pid, p, now) => pid !== 'host' && p.cap && now - (p.seen || 0) < 15000;
+  const holdsFor = (pid, p, now) => pid !== 'host' && p.cap && !!p.seen && now - p.seen < 15000;
   function hostHold() {
     const h = H && H.hold;
     if (!h || H.go) return;
@@ -1917,19 +1920,30 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function showView(id) { stopTest(); renderStars(); for (const v of ['home', 'play', 'end', 'lobby', 'join', 'pl']) $(v).hidden = v !== id; window.scrollTo(0, 0); }
   function stayAwake() { if (navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(w => { wakeLock = w; }).catch(() => {}); }
 
-  function startGame(nextSet) {
+  function startGame(nextSet, live) {
     /* A lyric game needs the timing list before it can choose its songs. */
-    if (!window.LYRIC_SYNC && mode() === 'host' && $('guess').value === 'lyric' && !isMovie($('src').value)) { syncLoad().then(() => startGame(nextSet)); return; }
-    cfg = readCfg();
-    if (!nextSet) { setNo = 1; cfg.code = randomCode() + Date.now(); }
-    else { cfg.code = startGame.code; setNo++; }
+    const lyricGame = live ? live.cfg.guess === 'lyric' && !isMovie(live.cfg.src) : mode() === 'host' && $('guess').value === 'lyric' && !isMovie($('src').value);
+    if (!window.LYRIC_SYNC && lyricGame) { syncLoad().then(() => startGame(nextSet, live)); return; }
+    if (live) { cfg = live.cfg; setNo = live.setNo; }
+    else {
+      cfg = readCfg();
+      if (!nextSet) { setNo = 1; cfg.code = randomCode() + Date.now(); }
+      else { cfg.code = startGame.code; setNo++; }
+    }
     startGame.code = cfg.code;
-    saveSettings();
-    rounds = buildRounds(cfg, setNo);
+    if (!live) saveSettings();
+    /* A resumed game draws the songs it still owes, leaving out the ones already heard. */
+    rounds = buildRounds(live && cfg.rounds !== 'all' ? Object.assign({}, cfg, { rounds: cfg.rounds + live.done }) : cfg, setNo);
+    if (live) {
+      const heard = new Set(playedList().slice(-(live.done + 1))), spare = rounds.spare;
+      rounds = rounds.filter(r => !heard.has(r.song.k)).slice(0, Math.max(1, live.n - live.done));
+      rounds.spare = spare;
+    }
     if (!rounds.length) return;
+    roundBase = live ? live.done : 0;
     idx = -1; score = 0; results = []; failStreak = 0;
     const host = cfg.mode === 'host';
-    if (host) for (const p of H.players.values()) { p.score = 0; p.hits = 0; p.last = 0; p.c = -1; }
+    if (host) { H.live = null; if (!live) for (const p of H.players.values()) { p.score = 0; p.hits = 0; p.last = 0; p.c = -1; } liveSave(); }
     $('party-ui').hidden = cfg.mode !== 'party';
     $('quiz-ui').hidden = cfg.mode === 'party';
     for (const m of ['quiz', 'party', 'host']) $('play').classList.toggle(m, cfg.mode === m);
@@ -1951,7 +1965,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!lyric || cur.ly) markPlayed(cur.song.k);
     phase = 'loading';
     const pic = !!cur.song.frame, nextText = pic ? 'Next film' : 'Next song';
-    $('count').textContent = `${pic ? 'Film' : 'Song'} ${idx + 1} of ${rounds.length}`;
+    $('count').textContent = `${pic ? 'Film' : 'Song'} ${roundBase + idx + 1} of ${roundBase + rounds.length}`;
     $('disc').classList.remove('revealed', 'playing');
     $('art').hidden = true; $('art').removeAttribute('src'); $('qmark').hidden = false;
     $('play').classList.toggle('pic', pic);
@@ -2202,6 +2216,36 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 
   /* ---------- Host: lobby, answer collecting, scoring ---------- */
   let H = null;
+  /* A lobby game is written down on this device as it goes: its settings, how far it has
+     got, and who has how many points. If the host's page is closed, reloaded or put to
+     sleep by the phone, opening it again brings back the lobby with a Resume button; the
+     game goes on from the next song with every score kept. Kept for two hours. */
+  function liveSave() {
+    if (!H || !cfg || cfg.mode !== 'host') return;
+    try {
+      localStorage.setItem('chartclips.live', JSON.stringify({ at: Date.now(), code: H.code, cfg, setNo, done: roundBase + results.length, n: roundBase + rounds.length,
+        players: [...H.players].map(([pid, p]) => [pid, p.name, p.score, p.hits]) }));
+    } catch (e) {}
+  }
+  function liveLoad(code) {
+    try {
+      const L = JSON.parse(localStorage.getItem('chartclips.live'));
+      if (L && L.code === code && Date.now() - L.at < 2 * 3600e3 && L.done < L.n && L.cfg && L.cfg.mode === 'host' && Array.isArray(L.players) && L.players.length) return L;
+    } catch (e) {}
+    return null;
+  }
+  function liveDrop() { try { localStorage.removeItem('chartclips.live'); } catch (e) {} }
+  /* Another tab of this browser is hosting right now (it marks the time with every message it sends). */
+  const hostAlive = () => { try { return Date.now() - (+localStorage.getItem('chartclips.hostbeat') || 0) < 6000; } catch (e) { return false; } };
+  /* Still with the game: a phone that says so every few seconds and has not gone quiet,
+     turned away or closed. One on an older copy of this page never says, and counts as here. */
+  const here = (pid, p, now) => pid === 'host' || (p.cap ? !!p.seen && now - p.seen < 15000 : p.seen !== 0);
+  /* Everyone who is still here has answered. A player whose phone has gone is not waited
+     for; they can still answer until the clock runs out if they come back. */
+  function allIn() {
+    const now = performance.now();
+    return H.got.size > 0 && [...H.players].every(([pid, p]) => H.got.has(pid) || !here(pid, p, now));
+  }
   function openLobby() {
     cfg = readCfg(); saveSettings();
     rounds = []; idx = -1; cur = null;
@@ -2211,9 +2255,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (code.length !== 4) code = randomCode();
     try { localStorage.setItem('chartclips.code', code); sessionStorage.setItem('chartclips.hosting', code); } catch (e) {}
     /* Message numbers start from the clock, so phones still follow a host that reloaded. */
-    H = { code, players: new Map(), ph: 'lobby', seq: Math.floor(Date.now() / 100), got: new Map(), net: null, beat: 0, pingT: 0, go: 0, gp: 'q', goT: 0, asked: new Map(), rdy: new Set(), hold: null, holdT: 0 };
+    H = { code, players: new Map(), ph: 'lobby', seq: Math.floor(Date.now() / 100), got: new Map(), net: null, beat: 0, pingT: 0, go: 0, gp: 'q', goT: 0, asked: new Map(), rdy: new Set(), hold: null, holdT: 0, knock: new Map(), live: null };
+    /* A game this device was hosting, cut short: its players and scores come back. */
+    H.live = liveLoad(code);
+    if (H.live) {
+      for (const [pid, name, sc, hits] of H.live.players) H.players.set(String(pid), { name: String(name), score: +sc || 0, hits: +hits || 0, last: 0, c: -1, miss: 0, seen: 0 });
+      const me = H.players.get('host');
+      if (me) $('host-name').value = me.name;
+    }
     H.net = openNet(H.code, 'host', hostMsg, renderLobby);
-    H.beat = setInterval(hostBroadcast, 2000);
+    H.beat = setInterval(() => { if (H && H.ph === 'q' && !H.pz && allIn()) hostReveal(); else hostBroadcast(); }, 2000);
     const web = /^https?:$/.test(location.protocol);
     /* The address bar carries the join link, so the browser's own share button sends it. */
     if (web) { try { history.replaceState(null, '', `${location.pathname}?join=${H.code}`); } catch (e) {} }
@@ -2244,7 +2295,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!H || H.pz || H.ph !== 'q' || cfg.guess === 'lyric' || !cur || !cur.t0 || !H.players.has('host') || H.got.has('host')) return;
     H.got.set('host', { c: i, secs: Math.max(0, Math.min(cfg.limit, (performance.now() - cur.t0) / 1000)) });
     hostFeedback();
-    if (H.got.size >= H.players.size) hostReveal(); else hostPing();
+    if (allIn()) hostReveal(); else hostPing();
   }
   /* In a lyric game a host who is playing types on this screen. */
   function hostType(e) {
@@ -2254,7 +2305,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     H.got.set('host', { txt, hit: gradeTyped(cur, txt), secs: Math.max(0, Math.min(cfg.limit, (performance.now() - cur.t0) / 1000)) });
     $('lyric-in').disabled = true; $('lyric-go').disabled = true;
     hostFeedback();
-    if (H.got.size >= H.players.size) hostReveal(); else hostPing();
+    if (allIn()) hostReveal(); else hostPing();
   }
 
   /* ---------- QR code for the join link (byte mode, error level L, versions 1 to 9) ---------- */
@@ -2365,7 +2416,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     clearInterval(H.beat); clearTimeout(H.pingT); clearTimeout(H.holdT); clearTimeout(H.goT);
     const net = H.net; setTimeout(() => net.close(), 400);
     H = null;
-    try { sessionStorage.removeItem('chartclips.hosting'); } catch (e) {}
+    liveDrop();
+    try { sessionStorage.removeItem('chartclips.hosting'); localStorage.removeItem('chartclips.hostbeat'); } catch (e) {}
     if (/^https?:$/.test(location.protocol)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
   }
   function renderLobby() {
@@ -2373,12 +2425,23 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const ul = $('lobby-players'); ul.textContent = '';
     for (const p of H.players.values()) { const li = document.createElement('li'); li.textContent = p.name; ul.append(li); }
     const n = H.players.size, up = H.net.up();
-    $('lobby-note').textContent = !up ? 'Connecting\u2026' : n ? `${n} ${n === 1 ? 'player' : 'players'} in. Start when everyone\u2019s name is up here.` : 'Waiting for players to join.';
+    const L = H.live;
+    $('lobby-note').textContent = !up ? 'Connecting\u2026'
+      : L ? `Your last game stopped at ${isFrame(L.cfg.src) ? 'film' : 'song'} ${L.done + 1} of ${L.n}. Everyone\u2019s points are saved; players get theirs back when they rejoin with the same name.`
+      : n ? `${n} ${n === 1 ? 'player' : 'players'} in. Start when everyone\u2019s name is up here.` : 'Waiting for players to join.';
     $('lobby-start').disabled = !up || n === 0;
+    $('lobby-start').textContent = L ? 'Start a new game' : 'Start the game';
+    $('lobby-start').classList.toggle('primary', !L);
+    $('lobby-resume').hidden = !L;
+    $('lobby-resume').disabled = !up;
+    if (L) $('lobby-resume').textContent = `Resume game at ${isFrame(L.cfg.src) ? 'film' : 'song'} ${L.done + 1}`;
   }
   function hostMsg(m) {
     if (!H || !m || typeof m.pid !== 'string' || !m.pid || m.pid.length > 24) return;
     const from = H.players.get(m.pid);
+    /* A phone whose page has been turned away from or closed says so, and is not waited for. */
+    if (from && m.k === 't' && typeof m.t === 'number') from.lt = Math.max(from.lt || 0, m.t);
+    if (m.k === 'x') { if (from && !(m.t < from.lt)) from.seen = 0; return; }
     if (from) from.seen = performance.now();
     if (m.k === 'r') {
       /* A phone saying it has this round's song or picture (see hostHold). */
@@ -2397,7 +2460,28 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (m.k === 'j') {
       const name = String(m.name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player';
       let p = H.players.get(m.pid);
-      if (!p) { if (H.players.size >= 60) return; p = { name, score: 0, hits: 0, last: 0, c: -1, miss: 0 }; H.players.set(m.pid, p); }
+      if (!p) {
+        /* Someone the game has not met. If a player of that name is already here, this is
+           most likely the same person back on a phone that has forgotten who it was (a
+           private tab, another browser, a saved game resumed): once that player has gone
+           quiet, the newcomer takes over their place and points. While that player is
+           still heard from, the newcomer waits a little, then joins as someone new. */
+        const now = performance.now(), same = [...H.players].find(([pid, q]) => pid !== 'host' && q.name.toLowerCase() === name.toLowerCase());
+        if (same && (!same[1].seen || now - same[1].seen > 12000)) {
+          p = same[1];
+          H.players.delete(same[0]); H.players.set(m.pid, p);
+          const g = H.got.get(same[0]); if (g) { H.got.delete(same[0]); H.got.set(m.pid, g); }
+          H.rdy.delete(same[0]); p.miss = 0;
+        } else {
+          if (same && ['load', 'sing', 'q', 'rv'].includes(H.ph)) {
+            if (!H.knock.has(m.pid)) H.knock.set(m.pid, now);
+            if (now - H.knock.get(m.pid) < 14000) return;
+          }
+          if (H.players.size >= 60) return;
+          p = { name, score: 0, hits: 0, last: 0, c: -1, miss: 0 }; H.players.set(m.pid, p);
+        }
+        H.knock.delete(m.pid);
+      }
       p.name = name; p.seen = performance.now(); if (m.v >= 58) p.cap = true;
       renderLobby(); hostFeedback(); hostPing();
     } else if (m.k === 'a') {
@@ -2416,7 +2500,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         H.got.set(m.pid, { c, secs });
       }
       hostFeedback();
-      if (H.got.size >= H.players.size) hostReveal(); else hostPing();
+      if (allIn()) hostReveal(); else hostPing();
     }
   }
   function hostFeedback() {
@@ -2567,6 +2651,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     H.ph = 'rv'; phase = 'revealed';
     $('options').style.visibility = '';
     results.push({ song: cur.song });
+    liveSave();
     const mine = H.players.has('host') ? H.players.get('host').c : -1;
     $('feedback').textContent = ''; $('feedback').className = 'feedback';
     if (lyric) {
@@ -2613,6 +2698,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function hostBroadcast() {
     if (!H) return;
     paintPause();
+    try { localStorage.setItem('chartclips.hostbeat', String(Date.now())); } catch (e) {}
     clearTimeout(H.pingT); H.pingT = 0;
     const st = { k: 's', seq: ++H.seq, ph: H.ph, r: idx, n: rounds.length, lim: cfg.limit, ids: [...H.players.keys()], snd: cfg.phones && !isFrame(cfg.src) ? 1 : 0 };
     /* A movie frame round: the still each phone shows. */
@@ -2634,6 +2720,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     if (cur && !lyric && (tp === 'q' || tp === 'rv')) st.o = cur.options.map(o => cfg.guess === 'artist' ? [who(o)] : cfg.artist ? [o.t, o.a] : [o.t]);
     if (H.pz) st.pz = 1;
+    if (roundBase) st.b = roundBase;
+    /* Each player's points so far, so a phone that comes back mid-game shows its own. */
+    if (['load', 'sing', 'q'].includes(H.ph)) { st.sc = {}; for (const [pid, p] of H.players) st.sc[pid] = p.score; }
     if (cur && H.ph === 'q') { st.left = Math.max(0, Math.round(cfg.limit * 1000 - ((H.pz ? H.pz.at : performance.now()) - cur.t0))); st.got = [...H.got.keys()]; }
     if (H.ph === 'rv' || H.ph === 'end') {
       const all = standings(); st.res = {};
@@ -2650,15 +2739,19 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   /* ---------- Player: a phone that joined with the code ---------- */
   let P = null;
   function savedMe() { try { return JSON.parse(localStorage.getItem('chartclips.me')) || {}; } catch (e) { return {}; } }
+  /* The game this phone was last in, for six hours: closing the browser and opening it again goes straight back in. */
+  function lastGame() {
+    try { const g = JSON.parse(localStorage.getItem('chartclips.last')); return g && Date.now() - g.at < 6 * 3600e3 ? String(g.code) : ''; } catch (e) { return ''; }
+  }
   function showJoin(code) {
-    $('join-code').value = code || '';
+    $('join-code').value = code || lastGame();
     $('join-name').value = savedMe().name || '';
     showView('join');
     (code ? $('join-name') : $('join-code')).focus();
   }
   function joinGame(code, name) {
     const pid = savedMe().pid || Math.random().toString(36).slice(2, 10);
-    try { localStorage.setItem('chartclips.me', JSON.stringify({ pid, name })); sessionStorage.setItem('chartclips.game', code); } catch (e) {}
+    try { localStorage.setItem('chartclips.me', JSON.stringify({ pid, name })); sessionStorage.setItem('chartclips.game', code); localStorage.setItem('chartclips.last', JSON.stringify({ code, at: Date.now() })); } catch (e) {}
     P = { code, name, pid, seq: 0, st: null, in: false, seen: 0, t0: performance.now(), said: 0, kicked: 0, r: -1, tq: 0, deadline: 0, ans: null, score: 0, key: '', net: null, tick: 0,
       syn: [], off: null, pingAt: 0, goR: -1, goT: 0, goAt: 0, goTimer: 0, preOn: '', rdyR: -1, rdyAt: 0, ni: '' };
     P.net = openNet(code, 'player', playerMsg, playerSay);
@@ -2927,7 +3020,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!P) return;
     clearTimeout(pStop); pAudio.pause();
     clearInterval(P.tick); clearInterval(P.lyTick); clearTimeout(P.goTimer); P.net.close(); P = null;
-    try { sessionStorage.removeItem('chartclips.game'); } catch (e) {}
+    try { sessionStorage.removeItem('chartclips.game'); localStorage.removeItem('chartclips.last'); } catch (e) {}
     showView('home'); refreshHome();
   }
   function playerMsg(st) {
@@ -2945,6 +3038,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.pz && !P.pzAt) P.pzAt = performance.now();
     else if (!st.pz && P.pzAt) { const d = performance.now() - P.pzAt; P.pzAt = 0; if (P.tq) P.tq += d; P.qAt += d; if (P.stopAt) P.stopAt += d; }
     P.in = st.ids.includes(P.pid);
+    if (st.sc && typeof st.sc[P.pid] === 'number') P.score = st.sc[P.pid];
     /* What comes next is fetched now, to be ready when its turn comes. */
     if (st.nv && st.snd && !P.mute) clipGet(st.nv);
     if (st.ni && P.ni !== st.ni) { P.ni = st.ni; new Image().src = st.ni; }
@@ -3030,7 +3124,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const answered = !!st && st.ph === 'q' && ((P.ans && P.ans.r === st.r) || (st.got || []).includes(P.pid));
     const late = !!st && st.ph === 'q' && !answered && performance.now() > P.deadline;
     const waited = performance.now() - P.t0 > 7000;
-    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!st.pz, !!P.tq, P.stopR === st.r, st.img || '', P.imgOk === st.img].join('|') : 'none|' + waited;
+    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!st.pz, P.score, !!P.tq, P.stopR === st.r, st.img || '', P.imgOk === st.img].join('|') : 'none|' + waited;
     if (key === P.key) return;
     P.key = key;
     /* Where the answers sit now, so the page can be held still when things above them change. */
@@ -3050,7 +3144,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('pl-q').hidden = true; hideBoards('pl-'); $('pl-timer').hidden = false;
     if (mine) P.score = mine[1]; else if (st && st.ph === 'lobby') P.score = 0;
     const inGame = !!st && ['load', 'sing', 'q', 'rv'].includes(st.ph), pic = inGame && !!st.img;
-    $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `${pic ? 'Film' : 'Song'} ${st.r + 1} of ${st.n}` : `Code ${P.code}`;
+    $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `${pic ? 'Film' : 'Song'} ${(st.b || 0) + st.r + 1} of ${(st.b || 0) + st.n}` : `Code ${P.code}`;
     /* The still is up from the moment it has loaded until the next film. */
     const pf = $('pl-frame'), picOn = pic && P.in && P.imgOk === st.img && (st.ph === 'rv' || (st.ph === 'q' && !st.pz));
     if (pf.hidden === picOn) pf.hidden = !picOn;
@@ -3284,16 +3378,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('home-btn').textContent = host ? 'Close lobby' : 'Change settings';
     $('end').classList.toggle('tv', host);
     if (host) {
+      liveDrop();
       H.ph = 'end'; hostBroadcast();
       const all = standings(), winners = all.filter(x => x.rank === 1 && x.p.score > 0).map(x => x.p.name);
       $('end-big').textContent = !results.length ? 'Game ended' : !winners.length ? 'No points scored' : winners.length > 1 ? `${winners.join(' & ')} tie` : `${winners[0]} wins`;
-      $('end-sub').textContent = `${results.length} ${results.length === 1 ? 'song' : 'songs'}, ${all.length} ${all.length === 1 ? 'player' : 'players'}. Game code ${H.code}.`;
+      const played = roundBase + results.length;
+      $('end-sub').textContent = `${played} ${played === 1 ? 'song' : 'songs'}, ${all.length} ${all.length === 1 ? 'player' : 'players'}. Game code ${H.code}.`;
       const list = $('end-list'); list.textContent = '';
       for (const x of all) {
         const li = document.createElement('li');
         const y = document.createElement('span'); y.className = 'yr'; y.textContent = ord(x.rank);
         const m = document.createElement('span'); m.textContent = x.p.name;
-        const w = document.createElement('span'); w.className = 'who'; w.textContent = `${x.p.hits} of ${results.length} right`; m.append(w);
+        const w = document.createElement('span'); w.className = 'who'; w.textContent = `${x.p.hits} of ${played} right`; m.append(w);
         const res = document.createElement('span'); res.className = 'res ok'; res.textContent = fmt(x.p.score);
         li.append(y, m, res); list.append(li);
       }
@@ -3364,6 +3460,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   $('again').addEventListener('click', () => startGame(true));
   $('home-btn').addEventListener('click', () => { closeLobby(); showView('home'); refreshHome(); });
   $('lobby-start').addEventListener('click', () => { if (H && H.players.size) startGame(false); });
+  $('lobby-resume').addEventListener('click', () => { if (H && H.live) startGame(false, H.live); });
   $('lobby-close').addEventListener('click', () => { closeLobby(); showView('home'); refreshHome(); });
   $('lobby-invite').addEventListener('click', async () => {
     if (!H) return;
@@ -3414,9 +3511,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   $('join').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') submitJoin(); });
   $('pl-leave').addEventListener('click', leaveGame);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+    /* A phone turned away from says so, so the game does not wait for it; back again, it says that too. */
+    if (document.visibilityState !== 'visible') { if (P) P.net.send({ k: 'x', pid: P.pid, t: Date.now() }); return; }
+    if (P) plPing();
     wakeLock = null; if (H || P) stayAwake();
     if (P && performance.now() - P.seen > 4000) { P.kicked = performance.now(); P.net.kick(); }
+  });
+  window.addEventListener('pagehide', () => {
+    if (P) P.net.send({ k: 'x', pid: P.pid, t: Date.now() });
+    /* The host's page going away: a page opened next is free to pick the game up. */
+    if (H) { try { localStorage.removeItem('chartclips.hostbeat'); } catch (e) {} }
   });
   window.addEventListener('beforeunload', e => { if (H && ['load', 'sing', 'q', 'rv'].includes(H.ph)) { e.preventDefault(); e.returnValue = ''; } });
   {
@@ -3426,7 +3530,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     let back = '', hosting = '';
     try { back = sessionStorage.getItem('chartclips.game') || ''; hosting = sessionStorage.getItem('chartclips.hosting') || ''; } catch (e) {}
     /* The host's own screen, reloaded: straight back to the same lobby, same code. */
+    let mine = '';
+    try { mine = localStorage.getItem('chartclips.code') || ''; } catch (e) {}
     if (hosting && (!invited || invited === hosting)) { $('mode-host').checked = true; refreshHome(); openLobby(); }
+    /* The host's page, closed and opened again with a game cut short: back to its lobby, where the game can be resumed. */
+    else if (!back && liveLoad(mine) && !hostAlive() && (!invited || invited === mine)) { $('mode-host').checked = true; refreshHome(); openLobby(); }
+    /* A phone that was in this game, closed and opened again: straight back in as the same player. */
+    else if (invited && invited !== back && invited === lastGame() && savedMe().name) joinGame(invited, savedMe().name);
     else if (invited && invited !== back) showJoin(invited);
     else if (back && savedMe().name) joinGame(back, savedMe().name);
   }
