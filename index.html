@@ -118,7 +118,8 @@ button { cursor: pointer; }
 .pts-row { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) 2.6em minmax(0, 1fr) 4.2em; align-items: center; gap: 8px; font-size: .92rem; }
 .pts-row input { width: 100%; min-width: 0; padding: 10px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel); color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
 .pts-row input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
-.pts-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pts-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
+.pts-btns { display: flex; gap: 8px; margin-left: auto; }
 .pts-foot span { font-size: .84rem; color: var(--muted); }
 .btn:disabled { opacity: .45; cursor: default; }
 .start-row { display: flex; flex-direction: column; gap: 10px; }
@@ -510,11 +511,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         </select>
       </label>
       <div class="pts wide" data-for="host" role="group" aria-labelledby="pts-head">
-        <span class="pts-head" id="pts-head">Points for a right answer <b id="pts-kind"></b></span>
+        <span class="pts-head" id="pts-head">Points for a right answer in <b id="pts-kind"></b></span>
         <div class="pts-row"><span>Full points</span><input type="number" id="pt-p0" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Full points"><span>until</span><input type="number" id="pt-t0" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds the full points last"><span>seconds</span></div>
         <div class="pts-row"><span>Falls to</span><input type="number" id="pt-p1" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Points at the bend"><span>at</span><input type="number" id="pt-t1" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds at the bend"><span>seconds</span></div>
         <div class="pts-row"><span>Then to</span><input type="number" id="pt-p2" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Lowest points"><span>at</span><input type="number" id="pt-t2" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds when the lowest points are reached"><span>seconds</span></div>
-        <div class="pts-foot"><span id="pts-note"></span><button class="btn small" type="button" id="pts-reset">Reset</button></div>
+        <div class="pts-foot"><span id="pts-note"></span><div class="pts-btns"><button class="btn small" type="button" id="pts-all">Use in every mode</button><button class="btn small" type="button" id="pts-reset">Reset</button></div></div>
       </div>
       <label class="check wide" data-for="party"><input type="checkbox" id="auto"><span>Play the next song automatically after each answer</span></label>
       <label class="check wide" data-for="quiz host" data-not="lyric"><input type="checkbox" id="artist"><span>Show the artist next to each answer choice</span></label>
@@ -529,7 +530,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 54.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 55.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -878,16 +879,30 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (typeof o.artist === 'boolean') $('artist').checked = o.artist;
     if (typeof o.phones === 'boolean') $('phones').checked = o.phones;
     for (const k of ['movie', 'song']) if (o.gk && ['song', 'artist', 'lyric'].includes(o.gk[k])) GUESS[k] = o.gk[k];
-    for (const k of ['pick', 'typed']) if (o.pts && Array.isArray(o.pts[k])) PTS[k] = cleanCurve(o.pts[k], SPEED_DEF[k]);
+    /* Points saved when picked and typed answers each had one set for every mode start each mode off from those. */
+    for (const k of PTS_MODES) {
+      const saved = o.pts && (o.pts[k] || o.pts[ptsDef(k) === SPEED_DEF.typed ? 'typed' : 'pick']);
+      if (Array.isArray(saved)) PTS[k] = cleanCurve(saved, ptsDef(k));
+    }
     /* Settings saved before a film's name could be typed in open on that, once. */
     if (!o.gk && isMovie($('src').value)) $('guess').value = 'lyric';
   }
-  /* The points for a right answer, set by the host for each game: full points up to the
-     first time, then a straight line down to each of the next two, and the last figure
-     from then on. Picked answers and typed ones each keep their own three, because typing
-     takes longer. */
+  /* The points for a right answer, set by the host: full points up to the first time, then
+     a straight line down to each of the next two, and the last figure from then on. Every
+     game mode keeps its own three: what is played (songs, movie scores, movie frames) and
+     what players do (pick the title, pick the artist, type). A mode starts on the usual
+     figures for picking or for typing, which takes longer. */
   const SPEED_DEF = { pick: [[0.25, 1000], [1, 700], [8, 300]], typed: [[2, 1000], [5, 750], [20, 300]] };
-  const PTS = { pick: SPEED_DEF.pick.map(x => x.slice()), typed: SPEED_DEF.typed.map(x => x.slice()) };
+  const PTS_NAMES = {
+    'song:song': 'Guess the song title', 'song:artist': 'Guess the artist', 'song:lyric': 'Finish the lyric',
+    'score:song': 'Movie scores, pick the film', 'score:artist': 'Movie scores, pick the composer', 'score:lyric': 'Movie scores, type the film',
+    'frame:song': 'Movie frames, pick the film', 'frame:lyric': 'Movie frames, type the film'
+  };
+  const PTS_MODES = Object.keys(PTS_NAMES);
+  const ptsDef = k => SPEED_DEF[k.endsWith(':lyric') ? 'typed' : 'pick'];
+  const ptsMode = (src, guess) => (isFrame(src) ? 'frame' : isScore(src) ? 'score' : 'song') + ':' + guess;
+  const PTS = {};
+  for (const k of PTS_MODES) PTS[k] = ptsDef(k).map(x => x.slice());
   let ptsShown = '';
   function cleanCurve(c, def) {
     const num = (v, d, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(0, n)) : d; };
@@ -896,7 +911,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     for (let i = 1; i < out.length; i++) if (out[i][0] < out[i - 1][0] + 0.1) out[i][0] = Math.round((out[i - 1][0] + 0.1) * 100) / 100;
     return out;
   }
-  /* What is in the six boxes goes to the kind of answer they were showing. */
+  /* What is in the six boxes goes to the mode they were showing. */
   function readPts() {
     if (!ptsShown) return;
     PTS[ptsShown] = cleanCurve([0, 1, 2].map(i => [$('pt-t' + i).value, $('pt-p' + i).value]), PTS[ptsShown]);
@@ -904,10 +919,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function showPts(kind) {
     ptsShown = kind;
     PTS[kind].forEach(([t, p], i) => { $('pt-t' + i).value = t; $('pt-p' + i).value = p; });
-    $('pts-kind').textContent = kind === 'typed' ? '(typed in)' : '(picked from four)';
-    const same = JSON.stringify(PTS[kind]) === JSON.stringify(SPEED_DEF[kind]);
-    $('pts-note').textContent = 'Straight lines in between, no jumps.' + (same ? '' : ' Changed from the usual.');
+    $('pts-kind').textContent = PTS_NAMES[kind];
+    const now = JSON.stringify(PTS[kind]), same = now === JSON.stringify(ptsDef(kind));
+    $('pts-note').textContent = 'Each mode keeps its own. Straight lines in between, no jumps.' + (same ? '' : ' Changed from the usual.');
     $('pts-reset').disabled = same;
+    $('pts-all').disabled = PTS_MODES.every(k => JSON.stringify(PTS[k]) === now);
   }
   function loadSettings() {
     try { applySettings(JSON.parse(localStorage.getItem('chartclips.settings') || 'null')); } catch (e) {}
@@ -930,7 +946,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       mode: mode(), from, to, top: +$('top').value, clip: +$('clip').value,
       rounds: r === 'all' ? 'all' : +r, delay: +$('delay').value, limit: +$('limit').value, auto: $('auto').checked,
       artist: $('artist').checked, phones: $('phones').checked, next: +$('next').value, level: +$('level').value || 3, code: '',
-      speed: PTS[guess === 'lyric' ? 'typed' : 'pick'].map(x => x.slice())
+      speed: PTS[ptsMode(src, guess)].map(x => x.slice())
     };
   }
   function poolFor(c) {
@@ -988,7 +1004,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     document.querySelectorAll('[data-for], [data-src], [data-not]').forEach(el => {
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || el.dataset.not === c.guess;
     });
-    showPts(c.guess === 'lyric' ? 'typed' : 'pick');
+    showPts(ptsMode(c.src, c.guess));
     /* Nothing to hear in a movie frame game. */
     if (framing) $('phones').closest('label').hidden = true;
     $('start').textContent = c.mode === 'host' ? 'Open the lobby' : c.mode === 'quiz' ? 'Start solo game' : 'Start party game';
@@ -3019,7 +3035,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   });
   $('pts-reset').addEventListener('click', () => {
     if (!ptsShown) return;
-    PTS[ptsShown] = SPEED_DEF[ptsShown].map(x => x.slice());
+    PTS[ptsShown] = ptsDef(ptsShown).map(x => x.slice());
+    showPts(ptsShown); saveSettings();
+  });
+  /* The figures on screen go to every mode, for a host who wants one set of points everywhere. */
+  $('pts-all').addEventListener('click', () => {
+    if (!ptsShown) return;
+    readPts();
+    for (const k of PTS_MODES) PTS[k] = PTS[ptsShown].map(x => x.slice());
     showPts(ptsShown); saveSettings();
   });
   $('start').addEventListener('click', () => { if (mode() === 'host') openLobby(); else startGame(false); });
