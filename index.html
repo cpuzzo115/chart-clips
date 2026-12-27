@@ -530,7 +530,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 57.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 58.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -1634,6 +1634,31 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   let cfg = null, rounds = [], idx = -1, cur = null, phase = 'idle', setNo = 1;
   let score = 0, results = [], failStreak = 0;
   let tickTimer = 0, countTimer = 0, autoTimer = 0, quizTimer = 0, toastTimer = 0, wakeLock = null;
+  let loadT = 0;
+  /* Clips kept in memory. A clip is downloaded whole a round before it is needed, on the
+     host's screen and on each phone, so a slow or stalled connection has the length of a
+     round to catch up and the song starts at once when its turn comes. A clip that is not
+     here in time is played straight from Apple, as before. */
+  const CLIPS = new Map();
+  let clipsOff = false;
+  function clipGet(url) {
+    if (clipsOff || !url || !window.fetch || !window.AbortController || CLIPS.has(url)) return;
+    const e = { obj: '' };
+    CLIPS.set(url, e);
+    const ctl = new AbortController(), stop = setTimeout(() => ctl.abort(), 25000);
+    const drop = () => { if (CLIPS.get(url) === e) CLIPS.delete(url); };
+    fetch(url, { signal: ctl.signal }).then(r => { if (!r.ok) throw new Error('clip'); return r.arrayBuffer(); })
+      .then(b => { if (b.byteLength < 20000 || CLIPS.get(url) !== e) return drop(); e.obj = URL.createObjectURL(new Blob([b], { type: 'audio/mp4' })); })
+      .catch(drop).then(() => clearTimeout(stop));
+    /* Only the last few are kept. */
+    for (const [u, x] of CLIPS) {
+      if (CLIPS.size <= 5) break;
+      if (x === e || (x.obj && (x.obj === audio.src || x.obj === pAudio.src))) continue;
+      if (x.obj) URL.revokeObjectURL(x.obj);
+      CLIPS.delete(u);
+    }
+  }
+  const clipSrc = url => { const e = !clipsOff && CLIPS.get(url); return e && e.obj ? e.obj : url; };
 
   const clipLen = () => Math.min(cfg.clip, isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 30);
   function setProgress(p) { $('ring').style.strokeDashoffset = String(301.6 * (1 - Math.max(0, Math.min(1, p)))); }
@@ -1746,7 +1771,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (phase === 'loading') {
       /* A lobby game's clip has been started with no sound: it is ready, so the host names a
          moment a second away and every screen starts the song and shows the answers then. */
-      if (cfg.mode === 'host' && H && H.ph === 'load') { hostCue(cur, clipStart); return; }
+      if (cfg.mode === 'host' && H && H.ph === 'load') { if (cur) cur.ready = true; hostCue(cur, clipStart); return; }
       phase = 'playing';
       /* With a timed lyric the clock waits for the song to reach the gap. */
       const timed = cfg.mode === 'host' && !!cur && !!cur.ly && !!cur.ly.rows;
@@ -1763,18 +1788,37 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      at different moments. Instead the host says "start at this time on my clock", a second
      ahead, and each phone, which has measured how far its own clock is from the host's
      (plSync), waits for that same instant. */
-  const GO_LEAD = 1000;
+  const GO_LEAD = 1000, HOLD_MAX = 2500;
   function hostCue(round, start) {
-    if (!H || H.go) return;
-    H.go = Date.now() + GO_LEAD; H.gp = round.ly && round.ly.rows ? 'sing' : 'q';
+    if (!H || H.go || (H.hold && H.hold.round === round)) return;
+    H.hold = { round, start, at: performance.now() };
+    clearTimeout(H.holdT);
+    H.holdT = setTimeout(hostHold, HOLD_MAX + 30);
+    hostHold();
+  }
+  /* The host's own song or picture is ready. Each phone says when it has its copy too, and
+     the start is named once they all have, so nobody's answers come up late; a phone that
+     takes longer than two and a half seconds is not waited for. Phones that have gone quiet,
+     that run an older copy of this page, or that were late twice running are not counted. */
+  const holdsFor = (pid, p, now) => pid !== 'host' && p.cap && now - (p.seen || 0) < 15000;
+  function hostHold() {
+    const h = H && H.hold;
+    if (!h || H.go) return;
+    if (cur !== h.round || phase !== 'loading' || H.ph !== 'load') { H.hold = null; clearTimeout(H.holdT); return; }
+    const now = performance.now();
+    const waiting = [...H.players].some(([pid, p]) => holdsFor(pid, p, now) && (p.miss || 0) < 2 && !H.rdy.has(pid));
+    if (waiting && now - h.at < HOLD_MAX) return;
+    for (const [pid, p] of H.players) if (holdsFor(pid, p, now) && !H.rdy.has(pid)) p.miss = (p.miss || 0) + 1;
+    H.hold = null; clearTimeout(H.holdT);
+    H.go = Date.now() + GO_LEAD; H.gp = h.round.ly && h.round.ly.rows ? 'sing' : 'q';
     setStatus('Get ready');
     hostBroadcast();
     clearTimeout(H.goT);
-    H.goT = setTimeout(() => { if (H && cur === round && phase === 'loading' && H.ph === 'load') start(); }, GO_LEAD);
+    H.goT = setTimeout(() => { if (H && cur === h.round && phase === 'loading' && H.ph === 'load') h.start(); }, GO_LEAD);
   }
   function clipStart() {
     /* A clip that stalled while everyone waited is given a new moment when it comes back. */
-    if (audio.readyState < 3) { H.go = 0; hostBroadcast(); return; }
+    if (audio.readyState < 3) { H.go = 0; cur.ready = false; watchLoad(cur); hostBroadcast(); return; }
     try { audio.currentTime = 0; } catch (e) {}
     hush(audio, false);
     if (audio.paused) tryPlay();
@@ -1788,7 +1832,24 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     clearInterval(tickTimer); tickTimer = setInterval(tick, 40);
   }
   audio.addEventListener('ended', stopClip);
-  audio.addEventListener('error', () => { if (cur && phase === 'loading') recover(cur); });
+  audio.addEventListener('error', () => {
+    if (!cur || phase !== 'loading') return;
+    /* A copy kept in memory that will not play: this device goes back to playing straight from Apple. */
+    if (/^blob:/.test(audio.src) && cur.song.pv) { clipsOff = true; audio.src = cur.song.pv; tryPlay(); watchLoad(cur, true); return; }
+    recover(cur);
+  });
+  /* A clip that neither plays nor fails is not waited for for ever: after five seconds it
+     is asked for again, straight from Apple, and six seconds after that the game moves on. */
+  function watchLoad(round, again) {
+    clearTimeout(loadT);
+    loadT = setTimeout(() => {
+      if (cur !== round || phase !== 'loading' || round.ready || round.song.frame || !$('tap').hidden) return;
+      if (again || !round.song.pv) return recover(round);
+      if (/^blob:/.test(audio.src)) clipsOff = true;
+      audio.src = round.song.pv; tryPlay();
+      watchLoad(round, true);
+    }, again ? 6000 : 5000);
+  }
 
   /* A saved clip address can go stale; ask Apple for the current one. */
   async function findPreview(song) {
@@ -1813,7 +1874,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       setStatus('Loading clip');
       const ok = await findPreview(round.song);
       if (cur !== round) return;
-      if (ok) { audio.src = round.song.pv; tryPlay(); return; }
+      if (ok) { audio.src = round.song.pv; tryPlay(); watchLoad(round, true); return; }
     }
     failStreak++;
     if (failStreak >= 3) {
@@ -1828,7 +1889,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
 
   /* ---------- Round flow ---------- */
-  function clearTimers() { clearInterval(tickTimer); clearInterval(countTimer); clearInterval(quizTimer); clearTimeout(autoTimer); tickTimer = countTimer = quizTimer = autoTimer = 0; }
+  function clearTimers() { clearTimeout(loadT); clearInterval(tickTimer); clearInterval(countTimer); clearInterval(quizTimer); clearTimeout(autoTimer); tickTimer = countTimer = quizTimer = autoTimer = 0; }
   /* Brings one stretch of the page into view, from the top of an element to the bottom of
      another: in the middle of the screen when it fits there. The tops are tried in turn,
      the widest stretch first; if even the last is too tall, it starts at the top of the screen. */
@@ -1916,7 +1977,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       } else renderOptions();
       /* In a lobby game the answers stay out of sight on this screen too until the shared start. */
       $('options').style.visibility = cfg.mode === 'host' ? 'hidden' : '';
-      if (cfg.mode === 'host') { H.ph = 'load'; H.got = new Map(); H.nextEnd = 0; H.go = 0; clearTimeout(H.goT); hostBroadcast(); }
+      if (cfg.mode === 'host') { H.ph = 'load'; H.got = new Map(); H.nextEnd = 0; H.go = 0; clearTimeout(H.goT); H.rdy = new Set(); H.hold = null; clearTimeout(H.holdT); hostBroadcast(); }
     }
     if (lyric && !cur.ly) return lyricWait(cur);
     loadClip();
@@ -2006,11 +2067,15 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
        It starts with no sound, and is heard from the shared start (clipStart). */
     audio.loop = cfg.mode === 'host';
     hush(audio, cfg.mode === 'host' && !!H && H.ph === 'load');
-    if (round.song.pv) { audio.src = round.song.pv; tryPlay(); return; }
+    round.ready = false;
+    /* The song after this one is fetched now, so it is in memory when its turn comes. */
+    const nx = rounds[idx + 1];
+    if (nx && !nx.song.frame && nx.song.pv) clipGet(nx.song.pv);
+    if (round.song.pv) { audio.src = clipSrc(round.song.pv); tryPlay(); watchLoad(round); return; }
     round.retried = true;
     findPreview(round.song).then(ok => {
       if (cur !== round) return;
-      if (ok) { audio.src = round.song.pv; tryPlay(); } else { recover(round); }
+      if (ok) { audio.src = round.song.pv; tryPlay(); watchLoad(round, true); } else { recover(round); }
     });
   }
 
@@ -2135,7 +2200,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (code.length !== 4) code = randomCode();
     try { localStorage.setItem('chartclips.code', code); sessionStorage.setItem('chartclips.hosting', code); } catch (e) {}
     /* Message numbers start from the clock, so phones still follow a host that reloaded. */
-    H = { code, players: new Map(), ph: 'lobby', seq: Math.floor(Date.now() / 100), got: new Map(), net: null, beat: 0, pingT: 0, go: 0, gp: 'q', goT: 0, asked: new Map() };
+    H = { code, players: new Map(), ph: 'lobby', seq: Math.floor(Date.now() / 100), got: new Map(), net: null, beat: 0, pingT: 0, go: 0, gp: 'q', goT: 0, asked: new Map(), rdy: new Set(), hold: null, holdT: 0 };
     H.net = openNet(H.code, 'host', hostMsg, renderLobby);
     H.beat = setInterval(hostBroadcast, 2000);
     const web = /^https?:$/.test(location.protocol);
@@ -2286,7 +2351,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function closeLobby() {
     if (!H) return;
     H.ph = 'closed'; hostBroadcast();
-    clearInterval(H.beat); clearTimeout(H.pingT);
+    clearInterval(H.beat); clearTimeout(H.pingT); clearTimeout(H.holdT); clearTimeout(H.goT);
     const net = H.net; setTimeout(() => net.close(), 400);
     H = null;
     try { sessionStorage.removeItem('chartclips.hosting'); } catch (e) {}
@@ -2302,6 +2367,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function hostMsg(m) {
     if (!H || !m || typeof m.pid !== 'string' || !m.pid || m.pid.length > 24) return;
+    const from = H.players.get(m.pid);
+    if (from) from.seen = performance.now();
+    if (m.k === 'r') {
+      /* A phone saying it has this round's song or picture (see hostHold). */
+      if (from && m.r === idx && H.ph === 'load' && !H.rdy.has(m.pid)) { from.cap = true; H.rdy.add(m.pid); if (!H.go) { from.miss = 0; hostHold(); } }
+      return;
+    }
     if (m.k === 't') {
       /* A phone asking what time it is here, so it can start each question at the same
          instant as the others. Answered once, however many relays carried the question. */
@@ -2314,8 +2386,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (m.k === 'j') {
       const name = String(m.name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player';
       let p = H.players.get(m.pid);
-      if (!p) { if (H.players.size >= 60) return; p = { name, score: 0, hits: 0, last: 0, c: -1 }; H.players.set(m.pid, p); }
-      p.name = name;
+      if (!p) { if (H.players.size >= 60) return; p = { name, score: 0, hits: 0, last: 0, c: -1, miss: 0 }; H.players.set(m.pid, p); }
+      p.name = name; p.seen = performance.now(); if (m.v >= 58) p.cap = true;
       renderLobby(); hostFeedback(); hostPing();
     } else if (m.k === 'a') {
       if (H.got.has(m.pid)) return hostPing();
@@ -2488,6 +2560,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* A movie frame round: the still each phone shows. */
     if (cur && cur.song.frame && cur.pic && ['load', 'q', 'rv'].includes(H.ph)) st.img = frameUrl(cur.pic);
     if (cfg.phones && cur && cur.song.pv && ['load', 'sing', 'q', 'rv'].includes(H.ph)) st.pv = cur.song.pv;
+    /* The song or still after this one, so each phone can fetch it ahead of time. */
+    const nx = rounds[idx + 1];
+    if (cfg.phones && nx && !nx.song.frame && nx.song.pv && ['load', 'sing', 'q', 'rv'].includes(H.ph)) st.nv = nx.song.pv;
+    if (nx && nx.song.frame && nx.pic && ['load', 'q', 'rv'].includes(H.ph)) st.ni = frameUrl(nx.pic);
     /* How far into the song the host is, for phones playing it and for phones following the words. */
     if (cur && ['sing', 'q', 'rv'].includes(H.ph)) st.at = +audio.currentTime.toFixed(2);
     /* Once the start is named, the phones are sent what they will show at that moment. */
@@ -2525,7 +2601,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const pid = savedMe().pid || Math.random().toString(36).slice(2, 10);
     try { localStorage.setItem('chartclips.me', JSON.stringify({ pid, name })); sessionStorage.setItem('chartclips.game', code); } catch (e) {}
     P = { code, name, pid, seq: 0, st: null, in: false, seen: 0, t0: performance.now(), said: 0, kicked: 0, r: -1, tq: 0, deadline: 0, ans: null, score: 0, key: '', net: null, tick: 0,
-      syn: [], off: null, pingAt: 0, goR: -1, goT: 0, goAt: 0, goTimer: 0, preOn: '' };
+      syn: [], off: null, pingAt: 0, goR: -1, goT: 0, goAt: 0, goTimer: 0, preOn: '', rdyR: -1, rdyAt: 0, ni: '' };
     P.net = openNet(code, 'player', playerMsg, playerSay);
     P.tick = setInterval(playerTick, 200);
     P.lyTick = setInterval(playerLyric, 40);
@@ -2533,7 +2609,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     stayAwake();
     renderPlayer();
   }
-  function playerSay() { if (P) { P.said = performance.now(); P.net.send({ k: 'j', pid: P.pid, name: P.name }); } }
+  function playerSay() { if (P) { P.said = performance.now(); P.net.send({ k: 'j', pid: P.pid, name: P.name, v: 58 }); } }
   /* This phone's clock against the host's. The phone asks the host the time; half the wait
      for the answer is taken as the trip back. The quickest of the recent answers is the
      most exact, and gives how far the two clocks are apart (P.off). */
@@ -2592,6 +2668,19 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       P.tq = (st.img ? P.imgOk === st.img : heard) ? now : 0;
     }
     renderPlayer();
+  }
+
+  /* Tells the host this phone has the round's song running (with no sound yet) or its
+     picture loaded, so the host can name the start. Said again until the start is named. */
+  function plReady() {
+    const st = P && P.st;
+    if (!st || st.ph !== 'load' || st.go || !P.in) return;
+    const sound = !!(st.snd && st.pv && !P.mute && !P.blocked);
+    const ok = st.img ? P.imgOk === st.img : !sound || (P.preOn === st.pv && !pAudio.paused && pAudio.readyState >= 3);
+    const now = performance.now();
+    if (!ok || (P.rdyR === st.r && now - P.rdyAt < 700)) return;
+    P.rdyR = st.r; P.rdyAt = now;
+    P.net.send({ k: 'r', pid: P.pid, r: st.r });
   }
 
   /* The song on the phone, for players who cannot hear the host's screen. Phones only let a
@@ -2701,14 +2790,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const p = pAudio.play();
       if (p && p.catch) p.catch(err => { if (P && err && err.name === 'NotAllowedError') { P.blocked = true; P.played = -1; renderPlayer(); } });
     };
-    if (pAudio.readyState >= 1) go(); else { pAudio.addEventListener('loadedmetadata', go, { once: true }); pAudio.load(); }
+    if (pAudio.readyState >= 1) go(); else { pAudio.addEventListener('loadedmetadata', go, { once: true }); if (pAudio.paused) pAudio.load(); }
   }
   function playerSound() {
     if (!P) return;
     const st = P.st;
     if (testing && st && st.ph !== 'lobby') stopTest();
     if (!st || !st.snd || P.mute || !['load', 'sing', 'q', 'rv'].includes(st.ph)) { clearTimeout(pStop); pAudio.pause(); return; }
-    if (st.pv && P.pv !== st.pv) { P.pv = st.pv; P.played = -1; clearTimeout(pStop); pAudio.pause(); pAudio.src = st.pv; pAudio.load(); }
+    if (st.pv && P.pv !== st.pv) { P.pv = st.pv; P.played = -1; clearTimeout(pStop); pAudio.pause(); pAudio.src = clipSrc(st.pv); pAudio.load(); }
     if (st.ph === 'load' && !st.pv) pAudio.pause();
     /* While the host gets ready, this phone starts its own copy with no sound, so it is
        already running when every screen starts together (plGo). */
@@ -2720,7 +2809,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     const timed = !!(st.ly && st.ly.rows);
     /* A timed lyric that has already stopped on the host's screen stays quiet here until the answer. */
-    if (timed && st.ph === 'q' && st.pv && P.played !== st.r) { P.played = st.r; P.cutR = st.r; return; }
+    if (timed && st.ph === 'q' && st.pv && P.played !== st.r) { P.played = st.r; P.cutR = st.r; pAudio.pause(); return; }
     if ((st.ph === 'sing' || st.ph === 'q' || st.ph === 'rv') && st.pv && P.played !== st.r) { P.played = st.r; playClipOnPhone(st); }
     else if (timed && st.ph === 'rv' && P.cutR === st.r && pAudio.paused) { P.cutR = -1; playClipOnPhone({ at: st.ly.stop }); }
   }
@@ -2760,6 +2849,15 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   pAudio.addEventListener('playing', () => {
     if (P && P.st && P.st.ph === 'q' && !P.tq && P.played === P.st.r && !(P.st.ly && P.st.ly.rows)) { P.tq = performance.now(); renderPlayer(); }
   });
+  for (const ev of ['playing', 'canplay', 'canplaythrough']) pAudio.addEventListener(ev, () => plReady());
+  /* A copy kept in memory that will not play: this phone goes back to playing straight from Apple. */
+  pAudio.addEventListener('error', () => {
+    if (!P || !P.pv || !/^blob:/.test(pAudio.src) || clipSrc(P.pv) !== pAudio.src) return;
+    clipsOff = true;
+    pAudio.src = P.pv; pAudio.load();
+    P.preOn = ''; P.played = -1;
+    playerSound();
+  });
   function leaveGame() {
     if (!P) return;
     clearTimeout(pStop); pAudio.pause();
@@ -2772,11 +2870,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.k === 'o') { if (st.pid === P.pid && typeof st.t === 'number' && typeof st.h === 'number') plSync(st); return; }
     if (st.k !== 's' || !Array.isArray(st.ids)) return;
     if (st.seq <= P.seq && st.seq > P.seq - 40) return;      /* a copy from another relay */
+    /* The host has taken back the start it named (its song stalled): wait for the next one. */
+    if (st.ph === 'load' && !st.go && P.goR === st.r) { clearTimeout(P.goTimer); P.goR = -1; P.goAt = 0; if (P.preOn === st.pv) hush(pAudio, true); }
     /* This phone has already started the question that a late 'get ready' message announces. */
     if (st.ph === 'load' && st.go && P.goAt && P.goR === st.r && P.goT === st.go) plStarted(st);
     if (!['load', 'sing', 'q'].includes(st.ph)) { clearTimeout(P.goTimer); P.goR = -1; P.goAt = 0; }
     P.seq = st.seq; P.st = st; P.seen = performance.now();
     P.in = st.ids.includes(P.pid);
+    /* What comes next is fetched now, to be ready when its turn comes. */
+    if (st.nv && st.snd && !P.mute) clipGet(st.nv);
+    if (st.ni && P.ni !== st.ni) { P.ni = st.ni; new Image().src = st.ni; }
     /* Between songs and between games nothing is answered yet, so an answer from the game before cannot be sent again. */
     if (st.ph === 'load' || st.ph === 'lobby' || st.ph === 'end') { P.r = -1; P.ans = null; P.stopR = -1; P.cutR = -1; }
     if (st.at != null) P.atAt = performance.now();
@@ -2784,7 +2887,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.img && P.img !== st.img) {
       const url = st.img, el = $('pl-frame');
       P.img = url; P.imgOk = '';
-      el.onload = () => { if (!P || P.img !== url || el.naturalWidth < 200) return; P.imgOk = url; playerClock(); renderPlayer(); };
+      el.onload = () => { if (!P || P.img !== url || el.naturalWidth < 200) return; P.imgOk = url; plReady(); playerClock(); renderPlayer(); };
       el.classList.toggle('crop', frameCrop(url));
       el.src = url;
     }
@@ -2798,6 +2901,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     if (st.ph === 'rv' && st.nx != null) P.nextAt = performance.now() + st.nx;
     playerSound();
+    plReady();
     playerClock();
     renderPlayer();
   }
@@ -2823,6 +2927,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!P) return;
     const now = performance.now(), st = P.st;
     playerClock();
+    plReady();
     /* The clocks are compared a few times on joining, then every ten seconds. */
     if (now - P.pingAt > (P.off == null ? 1200 : P.syn.length < 6 ? 500 : 10000)) plPing();
     if (!P.in && now - P.said > 1500 && !(st && st.ph === 'closed')) playerSay();
