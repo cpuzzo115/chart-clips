@@ -306,6 +306,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .host-me input, .hostname input { border-color: var(--gold) !important; }
 #play.hostplays .opt { cursor: pointer; }
 .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 2.8em; }
+.chips li.away { opacity: .45; border-style: dashed; }
+.chips li small { margin-left: 8px; font-size: .7em; font-weight: 600; color: var(--gold); }
 .chips li { padding: 8px 16px; border-radius: 999px; background: var(--panel); border: 2px solid var(--line); font-weight: 600; font-size: clamp(1rem, 2.4vh, 1.5rem); }
 #lobby .start-row { align-items: center; }
 #lobby .start-row .btn { width: auto; min-width: min(100%, 320px); }
@@ -554,7 +556,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 89.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 90.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -720,20 +722,65 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js"></script>
-<script src="songs.js"></script>
-<script src="artists.js"></script>
-<script src="genres.js"></script>
-<script src="scores.js"></script>
-<script src="tvthemes.js"></script>
-<script src="classical.js"></script>
-<script src="frames.js"></script>
-<script src="faces.js"></script>
-<script src="pop.js"></script>
+<script src="songs-old.js?v=90"></script>
+<script src="songs.js?v=90"></script>
+<script src="artists.js?v=90"></script>
+<script src="genres.js?v=90"></script>
+<script src="scores.js?v=90"></script>
+<script src="tvthemes.js?v=90"></script>
+<script src="classical.js?v=90"></script>
+<script src="frames.js?v=90"></script>
+<script src="faces.js?v=90"></script>
+<script src="pop.js?v=90"></script>
+<script src="tags.js?v=90"></script>
 <script>
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+
+  /* ---------- Every screen on the same version ----------
+     A phone left on an older copy of this page cannot draw a kind of game that was added
+     since, so each page finds out when a newer version is out and loads it by itself: it
+     asks the site once a minute and whenever it comes back into view, and a phone is told
+     the host's version with every message. A host or a lone player is never reloaded in
+     the middle of a game. A phone whose host is on a newer version reloads at once, and
+     comes straight back into the game as the same player. */
+  const VER = +(/Version (\d+)\./.exec((document.querySelector('.credit') || {}).textContent || '') || [])[1] || 0;
+  let verNew = 0;
+  function verSeen(n, now) {
+    n = Math.floor(+n) || 0;
+    if (n > VER && n > verNew) verNew = n;
+    verGo(now);
+  }
+  function verGo(now) {
+    if (!verNew || !/^https?:$/.test(location.protocol)) return;
+    const live = ['load', 'sing', 'q', 'rv'];
+    if (H ? H.ph !== 'lobby' : P ? !now && !!P.st && live.includes(P.st.ph) : !$('home').hidden ? false : !$('join').hidden ? false : true) return;
+    /* Nobody is reloaded while they are typing a name or changing a setting. */
+    if (!P && document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+    /* If the new page cannot be had yet, the game goes on with this one: three tries, a minute apart. */
+    let t = null;
+    try { t = JSON.parse(sessionStorage.getItem('chartclips.upd')); } catch (e) {}
+    if (t && t.v === verNew && (t.n >= 3 || Date.now() - t.at < 60000)) return;
+    try { sessionStorage.setItem('chartclips.upd', JSON.stringify({ v: verNew, n: t && t.v === verNew ? t.n + 1 : 1, at: Date.now() })); } catch (e) { return; }
+    const q = new URLSearchParams(location.search); q.set('v', verNew);
+    location.replace(location.pathname + '?' + q);
+  }
+  let verAsked = 0;
+  function verCheck() {
+    if (!/^https?:$/.test(location.protocol) || Date.now() - verAsked < 5000) return;
+    verAsked = Date.now();
+    fetch('version.txt?x=' + verAsked, { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => verSeen(parseInt(t, 10))).catch(() => {});
+  }
+  /* Games won, by name, kept on the host's device for the night (twelve hours from the last win), through reloads and new versions. */
+  function winsAll() {
+    try { const w = JSON.parse(localStorage.getItem('chartclips.wins')); return w && Date.now() - w.at < 12 * 3600e3 && w.w && typeof w.w === 'object' ? w.w : {}; } catch (e) { return {}; }
+  }
+  function winsAdd(names) {
+    const w = winsAll();
+    for (const n of names) { const k = String(n).toLowerCase(); w[k] = (+w[k] || 0) + 1; }
+    try { localStorage.setItem('chartclips.wins', JSON.stringify({ at: Date.now(), w })); } catch (e) {}
+  }
   const LAST_YEAR = 2026;
 
   /* ---------- Song data: [year, rank, title, artist, trackId, previewUrl, artUrl] ---------- */
@@ -1225,7 +1272,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   /* A song's style: its own genre set, or a genre set that also lists it; nothing when no list says. */
   const VS_TAG = new Map();
   for (const s of GSONGS) if (!s.score && !s.face && !s.frame && !s.classical) { if (s.id) VS_TAG.set(s.id, s.genre); VS_TAG.set(norm(s.t) + '|' + norm(primary(s.a)), s.genre); }
-  const vsTag = s => s.genre || VS_TAG.get(s.id) || VS_TAG.get(norm(s.t) + '|' + norm(primary(s.a))) || '';
+  /* tags.js: the family of styles Apple files each song under, by track id (1 rap, 2 pop, 3 dance, 4 r&b and soul, 5 rock, 6 country, 7 latin). */
+  const TAGS = window.SONG_TAGS || {};
+  const vsFam = g => /hip|rap/i.test(g) ? 1 : /edm|house|dance|techno|trance/i.test(g) ? 3 : 0;
+  const vsTag = s => s.genre ? 'set:' + s.genre : TAGS[s.id] || vsFam(VS_TAG.get(s.id) || VS_TAG.get(norm(s.t) + '|' + norm(primary(s.a))) || '');
   /* The songs in play, in the order they were drawn, are paired off. Each takes as its
      partner one of the five songs nearest to it in popularity, from about the same years
      and of the same style when there are enough of those, and by another artist. */
@@ -1236,18 +1286,24 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const one = c.src !== 'charts' && c.src !== 'all' && !genreOf(c.src);
     const span = isClassical(c.src) ? 80 : one ? 999 : genreOf(c.src) ? 4 : 3;
     const title = new Map(line.map(s => [s, norm(s.t)])), act = new Map(line.map(s => [s, norm(s.set || primary(s.a))])), tag = new Map(line.map(s => [s, vsTag(s)]));
-    for (const s of line) {
-      if (out.length >= want) break;
-      if (used.has(s)) continue;
-      const free = line.filter(x => x !== s && !used.has(x) && title.get(x) !== title.get(s) && (one || act.get(x) !== act.get(s)));
-      const near = free.filter(x => !s.y || !x.y || Math.abs(x.y - s.y) <= span), alike = near.filter(x => tag.get(x) === tag.get(s));
-      const from = alike.length >= 3 ? alike : near.length >= 3 ? near : free;
-      if (!from.length) continue;
-      const gap = x => Math.abs(score.get(x) - score.get(s));
-      const close = from.slice().sort((p, q) => gap(p) - gap(q)).slice(0, 5), mate = close[Math.floor(rng() * close.length)];
-      used.add(s); used.add(mate);
-      const pair = rng() < 0.5 ? [s, mate] : [mate, s];
-      out.push({ song: pair[0], song2: pair[1], vs: true, options: pair, answered: false, retried: false, t0: 0 });
+    /* First only pairs that truly match: from the same years, and close in popularity. If a
+       short list of songs leaves the game short of pairs, the rest are paired as well as they can be. */
+    for (const loose of [false, true]) {
+      if (loose && (out.length >= want || want === Infinity)) break;
+      for (const s of line) {
+        if (out.length >= want) break;
+        if (used.has(s)) continue;
+        const free = line.filter(x => x !== s && !used.has(x) && title.get(x) !== title.get(s) && (one || act.get(x) !== act.get(s)));
+        const near = free.filter(x => !s.y || !x.y || Math.abs(x.y - s.y) <= span), alike = near.filter(x => tag.get(x) === tag.get(s));
+        const gap = x => Math.abs(score.get(x) - score.get(s));
+        const from = alike.length >= 3 ? alike : near.length || !loose ? near : free;
+        const close = from.slice().sort((p, q) => gap(p) - gap(q)).slice(0, 5).filter(x => loose || gap(x) <= 150);
+        if (!close.length) continue;
+        const mate = close[Math.floor(rng() * close.length)];
+        used.add(s); used.add(mate);
+        const pair = rng() < 0.5 ? [s, mate] : [mate, s];
+        out.push({ song: pair[0], song2: pair[1], vs: true, options: pair, answered: false, retried: false, t0: 0 });
+      }
     }
     return out;
   }
@@ -1762,7 +1818,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js';
+      s.src = 'sync.js?v=90';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
@@ -2585,7 +2641,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       if (me) $('host-name').value = me.name;
     }
     H.net = openNet(H.code, 'host', hostMsg, renderLobby);
-    H.beat = setInterval(() => { if (H && H.ph === 'q' && !H.pz && allIn()) hostReveal(); else hostBroadcast(); }, 2000);
+    H.beat = setInterval(() => { if (H && H.ph === 'q' && !H.pz && allIn()) hostReveal(); else hostBroadcast(); if (H && H.ph === 'lobby') { renderLobby(); verGo(); } }, 2000);
     const web = /^https?:$/.test(location.protocol);
     /* The address bar carries the join link, so the browser's own share button sends it. */
     if (web) { try { history.replaceState(null, '', `${location.pathname}?join=${H.code}`); } catch (e) {} }
@@ -2745,12 +2801,25 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function renderLobby() {
     if (!H) return;
     const ul = $('lobby-players'); ul.textContent = '';
-    for (const p of H.players.values()) { const li = document.createElement('li'); li.textContent = p.name; ul.append(li); }
+    /* A name is faded while its phone is not heard from, and marked when its phone is on an
+       older copy of this page, which has to be reloaded once by hand. */
+    const now = performance.now(), wins = winsAll();
+    let gone = 0, old = 0;
+    for (const [pid, p] of H.players) {
+      const li = document.createElement('li'); li.textContent = p.name;
+      const w = +wins[p.name.toLowerCase()] || 0, away = !here(pid, p, now), stale = pid !== 'host' && !away && (p.ver || 0) < VER;
+      if (away) { gone++; li.classList.add('away'); }
+      if (stale) old++;
+      if (w || stale) { const s = document.createElement('small'); s.textContent = stale ? 'needs a refresh' : `${w} ${w === 1 ? 'win' : 'wins'}`; li.append(s); }
+      ul.append(li);
+    }
     const n = H.players.size, up = H.net.up();
     const L = H.live;
     $('lobby-note').textContent = !up ? 'Connecting\u2026'
       : L ? `Your last game stopped at ${isFace(L.cfg.src) ? 'picture' : isFrame(L.cfg.src) ? 'film' : 'song'} ${L.done + 1} of ${L.n}. Everyone\u2019s points are saved; players get theirs back when they rejoin with the same name.`
-      : n ? `${n} ${n === 1 ? 'player' : 'players'} in. Start when everyone\u2019s name is up here.` : 'Waiting for players to join.';
+      : n ? `${n} ${n === 1 ? 'player' : 'players'} in. Start when everyone\u2019s name is up here.`
+        + (old ? ` ${old === 1 ? 'One phone is' : old + ' phones are'} on an older version of the game: reload the page on ${old === 1 ? 'it' : 'them'} once, and from then on it updates by itself.` : '')
+        + (gone ? ` A faded name is not connected right now.` : '') : 'Waiting for players to join.';
     $('lobby-start').disabled = !up || n === 0;
     $('lobby-start').textContent = L ? 'Start a new game' : 'Start the game';
     $('lobby-start').classList.toggle('primary', !L);
@@ -2805,6 +2874,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         H.knock.delete(m.pid);
       }
       p.name = name; p.seen = performance.now(); if (m.v >= 58) p.cap = true;
+      /* A phone on a newer version than this screen: time to look for it. */
+      p.ver = Math.floor(+m.ver) || 0; if (p.ver > VER) verCheck();
       renderLobby(); hostFeedback(); hostPing();
     } else if (m.k === 'a') {
       if (H.got.has(m.pid)) return hostPing();
@@ -3154,6 +3225,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const st = { k: 's', seq: ++H.seq, ph: H.ph, r: idx, n: rounds.length, lim: cfg.limit, ids: [...H.players.keys()], snd: cfg.phones && !isFrame(cfg.src) ? 1 : 0 };
     const vs = !!(cur && cur.vs);
     if (cfg.guess === 'vs') st.vs = 1;
+    st.ver = VER;
+    /* In the lobby: who has won how many games tonight. */
+    if (H.ph === 'lobby') { const w = winsAll(), wn = {}; for (const [pid, p] of H.players) { const k = +w[p.name.toLowerCase()] || 0; if (k) wn[pid] = k; } st.wn = wn; }
     /* A movie frame round: the still each phone shows. */
     if (cur && cur.song.frame && cur.pic && ['load', 'q', 'rv'].includes(H.ph)) st.img = frameUrl(cur.pic);
     /* A face, not a film: 1 for a person, 2 for a painting. */
@@ -3224,7 +3298,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     stayAwake();
     renderPlayer();
   }
-  function playerSay() { if (P) { P.said = performance.now(); P.net.send({ k: 'j', pid: P.pid, name: P.name, v: 58 }); } }
+  function playerSay() { if (P) { P.said = performance.now(); P.net.send({ k: 'j', pid: P.pid, name: P.name, v: 58, ver: VER }); } }
   /* This phone's clock against the host's. The phone asks the host the time; half the wait
      for the answer is taken as the trip back. The quickest of the recent answers is the
      most exact, and gives how far the two clocks are apart (P.off). */
@@ -3512,6 +3586,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.k === 'o') { if (st.pid === P.pid && typeof st.t === 'number' && typeof st.h === 'number') plSync(st); return; }
     if (st.k !== 's' || !Array.isArray(st.ids)) return;
     if (st.seq <= P.seq && st.seq > P.seq - 40) return;      /* a copy from another relay */
+    /* The host is on a newer version of the game: this phone loads it, and comes straight back in. */
+    if (st.ver > VER) verSeen(st.ver, true);
     /* The host has taken back the start it named (its song stalled): wait for the next one. */
     if (st.ph === 'load' && !st.go && P.goR === st.r) { clearTimeout(P.goTimer); P.goR = -1; P.goAt = 0; P.played = -1; if (P.preOn === st.pv) hush(pAudio, true); }
     /* This phone has already started the question that a late 'get ready' message announces. */
@@ -3636,7 +3712,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const pf = $('pl-frame'), picOn = pic && P.in && P.imgOk === st.img && (st.ph === 'rv' || (st.ph === 'q' && !st.pz));
     if (pf.hidden === picOn) pf.hidden = !picOn;
     /* The blacked-out name of a logo comes back with the answer. */
-    if (st.img && P.img === st.img && pf.classList.contains('veil')) veil(pf, st.img, st.ph !== 'rv');
+    if (st && st.img && P.img === st.img && pf.classList.contains('veil')) veil(pf, st.img, st.ph !== 'rv');
     $('pl-round-title').textContent = st && st.fc ? 'This picture' : pic ? 'This film' : 'This song';
     $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' && !st.vs ? `${fmt(P.score)} pts` : '';
     box.classList.toggle('vs', !!(st && st.vs));
@@ -3700,7 +3776,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     } else if (st.ph === 'lobby') {
       const n = st.ids.length;
       big.textContent = `You\u2019re in, ${P.name}`;
-      sub.textContent = `${n} ${n === 1 ? 'player' : 'players'} in the lobby. Waiting for the host to start.`;
+      const w = (st.wn && +st.wn[P.pid]) || 0;
+      sub.textContent = `${n} ${n === 1 ? 'player' : 'players'} in the lobby. Waiting for the host to start.` + (w ? ` You have won ${w} ${w === 1 ? 'game' : 'games'} tonight.` : '');
     } else if (st.pz && ['load', 'sing', 'q'].includes(st.ph)) {
       big.textContent = 'Paused'; sub.textContent = 'The host has paused the game.';
     } else if (st.ph === 'load') {
@@ -3930,6 +4007,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       if (cfg.guess === 'vs') return vsEnd();
       const all = standings(), winners = all.filter(x => x.rank === 1 && x.p.score > 0).map(x => x.p.name);
       $('end-big').textContent = !results.length ? 'Game ended' : !winners.length ? 'No points scored' : winners.length > 1 ? `${winners.join(' & ')} tie` : `${winners[0]} wins`;
+      /* Each game's winners are counted once, and the count shows by their names in the lobby. */
+      if (results.length && winners.length && H.tally !== results) { H.tally = results; winsAdd(winners); }
       const played = roundBase + results.length;
       $('end-sub').textContent = `${played} ${played === 1 ? one : one + 's'}, ${all.length} ${all.length === 1 ? 'player' : 'players'}. Game code ${H.code}.`;
       const list = $('end-list'); list.textContent = '';
@@ -4062,6 +4141,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* A phone turned away from says so, so the game does not wait for it; back again, it says that too. */
     if (document.visibilityState !== 'visible') { if (P) P.net.send({ k: 'x', pid: P.pid, t: Date.now() }); return; }
     if (P) plPing();
+    verCheck();
     wakeLock = null; if (H || P) stayAwake();
     if (P && performance.now() - P.seen > 4000) { P.kicked = performance.now(); P.net.kick(); }
   });
@@ -4088,6 +4168,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     else if (invited && invited !== back) showJoin(invited);
     else if (back && savedMe().name) joinGame(back, savedMe().name);
   }
+  verCheck();
+  setInterval(() => { if (document.visibilityState === 'visible') verCheck(); }, 60000);
+  window.addEventListener('pageshow', e => { if (e.persisted) verCheck(); });
   $('quit').addEventListener('click', endGame);
   $('pause').addEventListener('click', togglePause);
   $('tap').addEventListener('click', tryPlay);
