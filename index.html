@@ -181,6 +181,8 @@ button { cursor: pointer; }
 .frame.face { aspect-ratio: var(--r, 0.8); width: min(100%, calc(46vh * var(--r, 0.8))); margin-left: auto; margin-right: auto; }
 /* A brand's logo sits on white, with room around it, whatever its own background. */
 .frame.logo { background: #fff; padding: 4%; box-sizing: border-box; object-fit: contain; }
+/* A name logo with its name blacked out: the box is exactly the picture, so the cut-outs sit where they were measured. */
+.frame.logo.veil { padding: 0; border-radius: 0; object-fit: fill; }
 #play.pic .disc { display: none; }
 #pl-frame { width: 100%; margin: 10px 0 4px; }
 #pl-frame.face { width: min(100%, calc(42vh * var(--r, 0.8))); margin: 10px auto 4px; }
@@ -544,7 +546,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 83.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 84.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -878,7 +880,21 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const plAsk = st => st.tv ? 'Which show?' : st.fc === 5 ? 'Which country?' : st.fc === 4 ? 'Which brand?' : st.fc === 3 ? 'Which landmark?' : st.fc === 2 ? 'Which painting?' : st.fc ? 'Who is this?' : 'Which film?';
   const askText = s => s && s.tv ? 'Which show?' : s && s.face === 'country' ? 'Which country?' : s && s.face === 'brand' ? 'Which brand?' : s && s.face === 'landmark' ? 'Which landmark?' : s && s.face === 'painting' ? 'Which painting?' : s && s.face ? 'Who is this?' : 'Which film?';
   /* A picture that is not a film still takes the shape it has, as tall as the screen allows. */
-  function fitPic(el) { if (el.naturalHeight) el.style.setProperty('--r', Math.min(1.8, Math.max(0.6, el.naturalWidth / el.naturalHeight)).toFixed(3)); }
+  function fitPic(el) { if (el.naturalHeight && !el.classList.contains('veil')) el.style.setProperty('--r', Math.min(1.8, Math.max(0.6, el.naturalWidth / el.naturalHeight)).toFixed(3)); }
+  /* A brand whose logo is its name is shown with the name blacked out until the answer. Such a picture's address
+     ends in #r=<width over height>&cover=<left,top,right,bottom;...>, the boxes being fractions of the picture.
+     The shape is set before the picture loads, so the name is never on screen. */
+  function veilOf(url) {
+    const m = /#r=([\d.]+)&cover=([\d.,;]+)$/.exec(url || '');
+    return m ? { r: +m[1], rects: m[2].split(';').map(x => x.split(',').map(Number)).filter(x => x.length === 4 && x.every(v => v >= 0 && v <= 1)) } : null;
+  }
+  function veil(el, url, on) {
+    const v = veilOf(url), pc = n => (n * 100).toFixed(2) + '%';
+    el.classList.toggle('veil', !!v);
+    if (v) el.style.setProperty('--r', v.r.toFixed(3));
+    const path = v && on ? 'polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%' + v.rects.map(([x0, y0, x1, y1]) => `, ${pc(x0)} ${pc(y0)}, ${pc(x1)} ${pc(y0)}, ${pc(x1)} ${pc(y1)}, ${pc(x0)} ${pc(y1)}, ${pc(x0)} ${pc(y0)}, 0% 0%`).join('') + ')' : '';
+    el.style.clipPath = path; el.style.webkitClipPath = path;
+  }
   const GENRES = [...new Set(GSONGS.map(s => s.genre))];
   const genreOf = src => String(src).startsWith('genre:') ? String(src).slice(6) : '';
   const isTv = src => genreOf(src) === TVS;
@@ -2304,7 +2320,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       /* In a lobby game the picture is ready here; it comes up on every screen at the same moment. */
       if (cfg.mode === 'host') hostCue(round, () => { $('options').style.visibility = ''; start(); }); else start();
     };
-    const show = () => { img.classList.toggle('crop', frameCrop(round.pic)); img.classList.toggle('face', !!round.song.face); img.classList.toggle('logo', round.song.face === 'brand'); img.src = frameUrl(round.pic); };
+    const show = () => { img.classList.toggle('crop', frameCrop(round.pic)); img.classList.toggle('face', !!round.song.face); img.classList.toggle('logo', round.song.face === 'brand'); veil(img, frameUrl(round.pic), true); img.src = frameUrl(round.pic); };
     if (framePick(round)) show(); else fail();
   }
 
@@ -3304,6 +3320,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       el.classList.toggle('crop', frameCrop(url));
       el.classList.toggle('face', !!st.fc);
       el.classList.toggle('logo', st.fc === 4);
+      veil(el, url, true);
       el.src = url;
     }
     if (!P.in && st.ph !== 'closed') playerSay();
@@ -3401,6 +3418,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* The still is up from the moment it has loaded until the next film. */
     const pf = $('pl-frame'), picOn = pic && P.in && P.imgOk === st.img && (st.ph === 'rv' || (st.ph === 'q' && !st.pz));
     if (pf.hidden === picOn) pf.hidden = !picOn;
+    /* The blacked-out name of a logo comes back with the answer. */
+    if (st.img && P.img === st.img && pf.classList.contains('veil')) veil(pf, st.img, st.ph !== 'rv');
     $('pl-round-title').textContent = st && st.fc ? 'This picture' : pic ? 'This film' : 'This song';
     $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' ? `${fmt(P.score)} pts` : '';
     const options = (live, picked) => {
@@ -3518,6 +3537,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 
   function showAnswer() {
     const s = cur.song;
+    if (s.frame && cur.pic) veil($('frame'), frameUrl(cur.pic), false);
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.face ? s.a : s.frame ? `Directed by ${s.a}` : s.score && s.cue ? `\u201c${s.cue}\u201d \u00b7 ${s.a}` : s.a;
     const meta = $('ans-meta');
