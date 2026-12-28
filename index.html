@@ -542,7 +542,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces shows each picture straight from TMDB or Wikimedia Commons, and its facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 73.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces and Famous paintings show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 74.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -812,15 +812,19 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      or picked from four. kind is celeb, history or painting; year is the year of birth, or the
      year a painting was made; fame runs from 1,000 down to 100 within each kind. The pictures
      are shown straight from TMDB or Wikimedia Commons. The years have no say here, so the
-     From and To settings are put away. Every picture is in the set of its kind and in the
-     mixed set, "Famous faces", under one key, so a face seen in one is not soon shown in the other. */
-  const FACES = 'Famous faces', FACE_KINDS = { celeb: 'Celebrities', history: 'Historical figures', painting: 'Paintings' };
-  const FACE_SETS = [FACES, ...Object.values(FACE_KINDS)];
-  const FACE_WHAT = { [FACES]: 'people and paintings', Celebrities: 'celebrities', 'Historical figures': 'historical figures', Paintings: 'paintings' };
+     From and To settings are put away. Every person is in the set of their kind and in the
+     mixed set, "Famous faces", under one key, so a face seen in one is not soon shown in the
+     other. Famous faces is people only (a historical figure is often shown by a painted
+     portrait); the paintings to name are a category of their own, "Famous paintings". */
+  const FACES = 'Famous faces', PAINTS = 'Famous paintings', FACE_KINDS = { celeb: 'Celebrities', history: 'Historical figures' };
+  const FACE_SETS = [FACES, ...Object.values(FACE_KINDS), PAINTS];
+  const FACE_WHAT = { [FACES]: 'celebrities and historical figures', Celebrities: 'celebrities', 'Historical figures': 'historical figures', [PAINTS]: 'paintings' };
+  const PAINT_LEVEL = { 1: 'the best-known paintings', 2: 'leans toward well-known paintings', 3: 'every painting equally likely', 4: 'leans toward lesser-known paintings', 5: 'the least-known paintings' };
   const FACE_LEVEL = { 1: 'the best-known faces', 2: 'leans toward well-known faces', 3: 'every picture equally likely', 4: 'leans toward lesser-known faces', 5: 'the least-known faces' };
   for (const a of window.FACE_ROWS || []) {
     if (!(a[6] || []).length) continue;
     const mk = genre => ({ genre, frame: true, face: a[0] === 'painting' ? 'painting' : 'person', kind: a[0], place: 0, r: 1, t: a[1], a: a[2] || '', id: 0, pv: '', art: '', y: 0, born: a[3] || 0, sex: a[4] || '', fame: a[5] || 100, pics: [], hard: a[6], alts: a[7] || [], file: a[8] || '', k: 'face|' + norm(a[1]) });
+    if (a[0] === 'painting') { GSONGS.push(mk(PAINTS)); continue; }
     GSONGS.push(mk(FACES));
     if (FACE_KINDS[a[0]]) GSONGS.push(mk(FACE_KINDS[a[0]]));
   }
@@ -900,11 +904,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     const fc = genreSongs(FACES);
     if (fc.length) {
-      const fg = group('People and paintings');
-      fg.append(new Option(`${FACES}, all ${fc.length} pictures`, 'genre:' + FACES));
+      const fg = group('People');
+      fg.append(new Option(`${FACES}, all ${fc.length} people`, 'genre:' + FACES));
       /* A kind gets its own set once there are enough of it to fill the answer choices. */
       for (const name of Object.values(FACE_KINDS)) { const n = genreSongs(name).length; if (n >= 8) fg.append(new Option(`${name}, ${n}`, 'genre:' + name)); }
     }
+    const pt = genreSongs(PAINTS);
+    if (pt.length >= 8) group('Paintings').append(new Option(`${PAINTS}, ${pt.length}`, 'genre:' + PAINTS));
     if (ARTISTS.length) {
       const ag = group('Artists');
       if (ARTISTS.length > 1) ag.append(new Option('All artists, mixed', 'all'));
@@ -926,6 +932,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function applySettings(o) {
     if (!o) return;
+    /* The paintings set had another name for a day. */
+    if (o.src === 'genre:Paintings') o.src = 'genre:' + PAINTS;
     for (const id of SETTING_IDS) {
       /* Difficulty is a dial from 1 to 5; a saved Easy, Medium or Hard lands on 1, 3 or 5. */
       if (id === 'level') { const v = { easy: 1, medium: 3, hard: 5 }[o.level] || +o.level; if (v >= 1 && v <= 5) $('level').value = v; continue; }
@@ -966,7 +974,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     'song:song': 'Guess the song title', 'song:artist': 'Guess the artist', 'song:lyric': 'Finish the lyric',
     'score:song': 'Movie scores, pick the film', 'score:artist': 'Movie scores, pick the composer', 'score:lyric': 'Movie scores, type the film',
     'frame:song': 'Movie frames, pick the film', 'frame:lyric': 'Movie frames, type the film',
-    'face:song': 'Famous faces, pick the name', 'face:lyric': 'Famous faces, type the name',
+    'face:song': 'Faces and paintings, pick the name', 'face:lyric': 'Faces and paintings, type the name',
     'classical:song': 'Classical, pick the piece', 'classical:artist': 'Classical, pick the composer'
   };
   const PTS_MODES = Object.keys(PTS_NAMES);
@@ -1056,7 +1064,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      game would run out of them and into songs nobody knows. On 3, played songs simply wait
      until all the others have had a turn. */
   const LEVELS = { 1: [100, 'the biggest hits', 20], 2: [250, 'leans toward the hits', 200], 3: [0, 'every song equally likely', 0], 4: [-250, 'leans toward deeper cuts', 200], 5: [-100, 'the deepest cuts', 20] };
-  function levelText() { const v = +$('level').value || 3; $('level-text').textContent = `${v} of 5 \u00b7 ${isFace($('src').value) ? FACE_LEVEL[v] : isFrame($('src').value) ? FRAME_LEVEL[v] : LEVELS[v][1]}`; }
+  function levelText() { const v = +$('level').value || 3; $('level-text').textContent = `${v} of 5 \u00b7 ${genreOf($('src').value) === PAINTS ? PAINT_LEVEL[v] : isFace($('src').value) ? FACE_LEVEL[v] : isFrame($('src').value) ? FRAME_LEVEL[v] : LEVELS[v][1]}`; }
   function refreshHome() {
     levelText();
     /* A movie frame has one thing to guess, the film: typed in, or picked from four. */
@@ -3547,7 +3555,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     const quiz = cfg.mode === 'quiz', host = cfg.mode === 'host' && !!H;
     /* What one round is called on the end screen. */
-    const one = isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : 'song';
+    const one = genreOf(cfg.src) === PAINTS ? 'painting' : isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : 'song';
     $('again').textContent = host ? 'Play again' : 'Play another set';
     $('home-btn').textContent = host ? 'Close lobby' : 'Change settings';
     $('end').classList.toggle('tv', host);
