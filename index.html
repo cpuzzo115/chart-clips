@@ -250,6 +250,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .opt.wrong b::after { content: "  ✗"; color: var(--bad); }
 .opt:disabled { cursor: default; }
 .opt.dim { opacity: .5; }
+/* This or that: the two songs side by side, the one that is playing lit. */
+.options.vs { grid-template-columns: 1fr 1fr; align-items: stretch; }
+.options.vs .opt { align-items: center; justify-content: flex-start; text-align: center; gap: 5px; padding: 12px 10px; }
+.options.vs .opt img { width: min(100%, 140px); aspect-ratio: 1; border-radius: 10px; object-fit: cover; margin-bottom: 4px; }
+.opt.playing { border-color: var(--gold); }
+.opt.playing b::before { content: "\266A  "; color: var(--gold); }
+.opt em { font-style: normal; font-size: .85rem; line-height: 1.3; color: var(--gold); margin-top: 4px; }
 .feedback { text-align: center; font-family: var(--display); font-weight: 800; font-size: 1.2rem; line-height: 1.25; min-height: 1.25em; margin: 0 0 12px; text-wrap: balance; }
 .timer { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .timer-bar { flex: 1; height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
@@ -448,6 +455,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
           <option value="song" selected>The song title</option>
           <option value="artist">The artist (no song title shown)</option>
           <option value="lyric">The next words of a lyric (typed in)</option>
+          <option value="vs">This or that: vote for the song you like more</option>
         </select>
       </label>
       <label class="field"><span>From year</span><select id="from"></select></label>
@@ -526,7 +534,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
           <option value="30">After 30 seconds</option>
         </select>
       </label>
-      <div class="pts wide" data-for="host" role="group" aria-labelledby="pts-head">
+      <div class="pts wide" data-for="host" data-not="vs" role="group" aria-labelledby="pts-head">
         <span class="pts-head" id="pts-head">Points for a right answer in <b id="pts-kind"></b></span>
         <div class="pts-row"><span>Full points</span><input type="number" id="pt-p0" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Full points"><span>until</span><input type="number" id="pt-t0" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds the full points last"><span>seconds</span></div>
         <div class="pts-row"><span>Falls to</span><input type="number" id="pt-p1" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Points at the bend"><span>at</span><input type="number" id="pt-t1" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds at the bend"><span>seconds</span></div>
@@ -534,7 +542,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         <div class="pts-foot"><span id="pts-note"></span><div class="pts-btns"><button class="btn small" type="button" id="pts-all">Use in every mode</button><button class="btn small" type="button" id="pts-reset">Reset</button></div></div>
       </div>
       <label class="check wide" data-for="party"><input type="checkbox" id="auto"><span>Play the next song automatically after each answer</span></label>
-      <label class="check wide" data-for="quiz host" data-not="lyric"><input type="checkbox" id="artist"><span>Show the artist next to each answer choice</span></label>
+      <label class="check wide" data-for="quiz host" data-not="lyric vs"><input type="checkbox" id="artist"><span>Show the artist next to each answer choice</span></label>
       <label class="check wide" data-for="host"><input type="checkbox" id="phones" checked><span>Play the song on players' phones too (turn off if everyone can hear this screen)</span></label>
     </div>
   </fieldset>
@@ -546,7 +554,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 88.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 89.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -1038,7 +1046,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (typeof o.auto === 'boolean') $('auto').checked = o.auto;
     if (typeof o.artist === 'boolean') $('artist').checked = o.artist;
     if (typeof o.phones === 'boolean') $('phones').checked = o.phones;
-    for (const k of ['movie', 'song', 'classical', 'world']) if (o.gk && ['song', 'artist', 'lyric'].includes(o.gk[k])) GUESS[k] = o.gk[k];
+    for (const k of ['movie', 'song', 'classical', 'world']) if (o.gk && ['song', 'artist', 'lyric'].concat(k === 'song' || k === 'classical' ? ['vs'] : []).includes(o.gk[k])) GUESS[k] = o.gk[k];
     GUESS.classical = GUESS.classical === 'lyric' ? 'song' : GUESS.classical;
     /* Points saved when picked and typed answers each had one set for every mode start each mode off from those. */
     for (const k of PTS_MODES) {
@@ -1102,15 +1110,15 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const r = $('rounds').value;
     let src = $('src').value || 'charts';
     /* For a film the typed answer is its name. A movie frame has nothing else to guess. */
-    const g = $('guess').value, guess = mode() === 'host' && ((g === 'lyric' && !isClassical(src)) || (g === 'artist' && !isFrame(src) && !isTv(src))) ? g : 'song';
+    const g = $('guess').value, guess = mode() === 'host' && ((g === 'lyric' && !isClassical(src)) || (g === 'artist' && !isFrame(src) && !isTv(src)) || (g === 'vs' && !isMovie(src))) ? g : 'song';
     /* One artist's songs all have the same answer, so guessing the artist mixes them all. */
     if (guess === 'artist' && !manyArtists(src)) src = 'all';
     return {
       src, guess, atop: +$('atop').value,
       mode: mode(), from, to, top: +$('top').value, clip: +$('clip').value,
       rounds: r === 'all' ? 'all' : +r, delay: +$('delay').value, limit: +$('limit').value, auto: $('auto').checked,
-      artist: $('artist').checked && !isFace(src), phones: $('phones').checked, next: +$('next').value, level: +$('level').value || 3, code: '',
-      speed: PTS[ptsMode(src, guess)].map(x => x.slice())
+      artist: guess === 'vs' || ($('artist').checked && !isFace(src)), phones: $('phones').checked, next: +$('next').value, level: +$('level').value || 3, code: '',
+      speed: (PTS[ptsMode(src, guess)] || SPEED_DEF.pick).map(x => x.slice())
     };
   }
   function poolFor(c) {
@@ -1159,6 +1167,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (mode() === 'host' && $('guess').value === 'artist' && !manyArtists($('src').value)) $('src').value = 'all';
     yearOptions();
     const scoring = isScore($('src').value), movie = scoring || framing, go = $('guess').options;
+    /* This or that is for songs: a film or a face has a name to guess, not a taste to compare. */
+    if (movie && $('guess').value === 'vs') $('guess').value = 'lyric';
     /* A TV theme has the show to guess and nothing else. */
     const tving = isTv($('src').value);
     if (tving && $('guess').value === 'artist') $('guess').value = 'lyric';
@@ -1170,12 +1180,19 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     go[1].hidden = go[1].disabled = framing || tving;
     go[2].textContent = facing ? 'The name (typed in)' : tving ? 'The show (typed in)' : movie ? 'The film (typed in)' : 'The next words of a lyric (typed in)';
     go[2].hidden = go[2].disabled = classical;
+    go[3].hidden = go[3].disabled = movie;
     $('artist').nextElementSibling.textContent = framing ? 'Show the director next to each answer choice' : tving ? 'Show who made the theme next to each answer choice' : scoring || classical ? 'Show the composer next to each answer choice' : 'Show the artist next to each answer choice';
     const c = readCfg(), kind = c.src === 'charts' ? 'charts' : scoring ? 'score' : facing ? 'face' : framing ? 'frame' : classical ? 'classical' : genreOf(c.src) ? 'genre' : 'artist';
     document.querySelectorAll('[data-for], [data-src], [data-not]').forEach(el => {
-      el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || el.dataset.not === c.guess;
+      el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || (el.dataset.not || '').split(' ').includes(c.guess);
     });
-    showPts(ptsMode(c.src, c.guess));
+    if (PTS[ptsMode(c.src, c.guess)]) showPts(ptsMode(c.src, c.guess));
+    /* This or that: each of the two songs plays for the clip length, then the vote opens. */
+    const vsOn = c.guess === 'vs';
+    if (vsOn) $('clip').closest('label').hidden = false;
+    $('clip').previousElementSibling.textContent = vsOn ? 'Each song plays for' : 'Clip length';
+    $('rounds').previousElementSibling.textContent = vsOn ? 'Pairs per game' : 'Songs per game';
+    $('limit').previousElementSibling.textContent = vsOn ? 'Time to vote' : 'Time to answer';
     /* Nothing to hear in a movie frame game. */
     if (framing) $('phones').closest('label').hidden = true;
     /* A name next to each choice would give a face away, and the years have no say over faces. */
@@ -1192,11 +1209,47 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         : timed ? ` The song stops at the missing words in ${timed} of them so far, and those come up first; in the rest the line is shown while the song plays.`
         : ' None of these has been timed to the clip yet, so the line is shown while the song plays.';
     }
+    if (vsOn) lyNote = ' Each round plays two of them, alike in style and in how well known they are, and everyone votes for the one they like more.';
     const n = pool.length;
     $('pool').textContent = SONGS.length
       ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? (genreOf(c.src) === WORLD ? 'photos' : 'pictures') : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
-    $('start').disabled = n === 0;
+    $('start').disabled = n === 0 || (vsOn && n < 2);
+  }
+
+  /* ---------- This or that ----------
+     A round is two songs, alike in style and in how well known they are, played one after
+     the other; each player then votes for the one they like more. Nothing is right or
+     wrong and nothing scores: the game keeps who voted for what, and shows how often each
+     two players chose the same song. */
+  /* A song's style: its own genre set, or a genre set that also lists it; nothing when no list says. */
+  const VS_TAG = new Map();
+  for (const s of GSONGS) if (!s.score && !s.face && !s.frame && !s.classical) { if (s.id) VS_TAG.set(s.id, s.genre); VS_TAG.set(norm(s.t) + '|' + norm(primary(s.a)), s.genre); }
+  const vsTag = s => s.genre || VS_TAG.get(s.id) || VS_TAG.get(norm(s.t) + '|' + norm(primary(s.a))) || '';
+  /* The songs in play, in the order they were drawn, are paired off. Each takes as its
+     partner one of the five songs nearest to it in popularity, from about the same years
+     and of the same style when there are enough of those, and by another artist. */
+  function vsRounds(c, line, score, rng) {
+    line = line.filter(s => s.pv);
+    const want = c.rounds === 'all' ? Infinity : c.rounds, used = new Set(), out = [];
+    /* One artist's own songs can only be set against each other. */
+    const one = c.src !== 'charts' && c.src !== 'all' && !genreOf(c.src);
+    const span = isClassical(c.src) ? 80 : one ? 999 : genreOf(c.src) ? 4 : 3;
+    const title = new Map(line.map(s => [s, norm(s.t)])), act = new Map(line.map(s => [s, norm(s.set || primary(s.a))])), tag = new Map(line.map(s => [s, vsTag(s)]));
+    for (const s of line) {
+      if (out.length >= want) break;
+      if (used.has(s)) continue;
+      const free = line.filter(x => x !== s && !used.has(x) && title.get(x) !== title.get(s) && (one || act.get(x) !== act.get(s)));
+      const near = free.filter(x => !s.y || !x.y || Math.abs(x.y - s.y) <= span), alike = near.filter(x => tag.get(x) === tag.get(s));
+      const from = alike.length >= 3 ? alike : near.length >= 3 ? near : free;
+      if (!from.length) continue;
+      const gap = x => Math.abs(score.get(x) - score.get(s));
+      const close = from.slice().sort((p, q) => gap(p) - gap(q)).slice(0, 5), mate = close[Math.floor(rng() * close.length)];
+      used.add(s); used.add(mate);
+      const pair = rng() < 0.5 ? [s, mate] : [mate, s];
+      out.push({ song: pair[0], song2: pair[1], vs: true, options: pair, answered: false, retried: false, t0: 0 });
+    }
+    return out;
   }
 
   /* ---------- Building a game ---------- */
@@ -1319,6 +1372,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const weight = s => lean ? Math.pow(10, (score.get(s) - 1000) / lean) / (some && when.has(s.k) ? back : 1) : 1;
     /* A weighted shuffle: each song draws a number that tends higher the heavier it is. */
     const pool = inPlay.map(s => ({ s, key: Math.log(1 - rng()) / weight(s) })).sort((a, b) => b.key - a.key).map(x => x.s);
+    if (c.guess === 'vs') {
+      /* When every song is as likely as the next, the ones this device has played wait at the back. */
+      const line = some && !lean ? pool.filter(s => !when.has(s.k)).concat(pool.filter(s => when.has(s.k)).sort((a, b) => when.get(a.k) - when.get(b.k))) : pool;
+      const out = vsRounds(c, line, score, rng);
+      out.spare = [];
+      return out;
+    }
     let picks = pool, spare = [];
     if (some) {
       let order = pool;
@@ -2001,6 +2061,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError') { $('tap').hidden = false; setStatus('Ready'); } });
   }
   function tick() {
+    if (cfg.mode === 'host' && cur && cur.vs && H && H.vsAt) { setProgress((performance.now() - H.vsAt) / (cfg.clip * 1000)); return; }
     if (cfg.mode === 'host') { const d = audio.duration; setProgress(isFinite(d) && d > 0 ? audio.currentTime / d : 0); lyricTick(); return; }
     const len = clipLen(), t = audio.currentTime;
     setProgress(t / len);
@@ -2058,7 +2119,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (waiting && now - h.at < HOLD_MAX) return;
     for (const [pid, p] of H.players) if (holdsFor(pid, p, now) && !H.rdy.has(pid)) p.miss = (p.miss || 0) + 1;
     H.hold = null; clearTimeout(H.holdT);
-    H.go = Date.now() + GO_LEAD; H.gp = h.round.ly && h.round.ly.rows ? 'sing' : 'q';
+    H.go = Date.now() + GO_LEAD; H.gp = h.round.vs || (h.round.ly && h.round.ly.rows) ? 'sing' : 'q';
     /* The song has been running with no sound. It goes back to its start now, still silent,
        so that the move is long over when it is heard: every screen is then about a second in. */
     if (!h.round.song.frame) rewindTo(audio, 0);
@@ -2073,6 +2134,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     unhush(audio);
     if (audio.paused) tryPlay();
     phase = 'playing';
+    /* This or that: both songs are heard before anyone votes. */
+    if (cur.vs) { $('options').style.visibility = ''; $('disc').classList.add('playing'); clearInterval(tickTimer); tickTimer = setInterval(tick, 40); vsListen(); return; }
     const timed = !!cur.ly && !!cur.ly.rows;
     if (!cur.t0 && !timed) cur.t0 = performance.now();
     setStatus(cfg.guess === 'lyric' && !timed ? (cur.ly && cur.ly.film ? askText(cur.song) : 'Finish the lyric') : 'Listen');
@@ -2088,6 +2151,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   });
   audio.addEventListener('ended', stopClip);
   audio.addEventListener('error', () => {
+    /* This or that: the second song of a pair, or either on its way round again, will not play. */
+    if (cur && cur.vs && H && phase === 'playing' && (H.ph === 'sing' || H.ph === 'q')) {
+      const s = H.vp ? cur.song2 : cur.song;
+      if (/^blob:/.test(audio.src) && s.pv) { clipsOff = true; audio.src = s.pv; tryPlay(); return; }
+      clearTimeout(H.vsT);
+      toast('One of those two would not load, so here is a different pair.');
+      rounds.splice(idx, 1); idx--;
+      nextRound();
+      return;
+    }
     if (!cur || phase !== 'loading') return;
     /* A copy kept in memory that will not play: this device goes back to playing straight from Apple. */
     if (/^blob:/.test(audio.src) && cur.song.pv) { clipsOff = true; audio.src = cur.song.pv; tryPlay(); watchLoad(cur, true); return; }
@@ -2144,7 +2217,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
 
   /* ---------- Round flow ---------- */
-  function clearTimers() { clearTimeout(loadT); clearInterval(tickTimer); clearInterval(countTimer); clearInterval(quizTimer); clearTimeout(autoTimer); tickTimer = countTimer = quizTimer = autoTimer = 0; }
+  function clearTimers() { if (H) clearTimeout(H.vsT); clearTimeout(loadT); clearInterval(tickTimer); clearInterval(countTimer); clearInterval(quizTimer); clearTimeout(autoTimer); tickTimer = countTimer = quizTimer = autoTimer = 0; }
   /* Brings one stretch of the page into view, from the top of an element to the bottom of
      another: in the middle of the screen when it fits there. The tops are tried in turn,
      the widest stretch first; if even the last is too tall, it starts at the top of the screen. */
@@ -2185,7 +2258,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     roundBase = live ? live.done : 0;
     idx = -1; score = 0; results = []; failStreak = 0;
     const host = cfg.mode === 'host';
-    if (host) { H.live = null; if (!live) for (const p of H.players.values()) { p.score = 0; p.hits = 0; p.last = 0; p.c = -1; } liveSave(); }
+    if (host) { H.live = null; if (!live) for (const p of H.players.values()) { p.score = 0; p.hits = 0; p.last = 0; p.c = -1; if (!nextSet) p.vs = {}; } liveSave(); }
     $('party-ui').hidden = cfg.mode !== 'party';
     $('quiz-ui').hidden = cfg.mode === 'party';
     for (const m of ['quiz', 'party', 'host']) $('play').classList.toggle(m, cfg.mode === m);
@@ -2205,9 +2278,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     cur = rounds[idx];
     const lyric = cfg.guess === 'lyric';
     if (!lyric || cur.ly) markPlayed(cur.song.k);
+    if (cur.vs) markPlayed(cur.song2.k);
     phase = 'loading';
-    const pic = !!cur.song.frame, nextText = cur.song.face ? 'Next picture' : pic ? 'Next film' : 'Next song';
-    $('count').textContent = `${cur.song.face ? 'Picture' : pic ? 'Film' : 'Song'} ${roundBase + idx + 1} of ${roundBase + rounds.length}`;
+    const pic = !!cur.song.frame, nextText = cur.vs ? 'Next pair' : cur.song.face ? 'Next picture' : pic ? 'Next film' : 'Next song';
+    $('count').textContent = `${cur.vs ? 'Pair' : cur.song.face ? 'Picture' : pic ? 'Film' : 'Song'} ${roundBase + idx + 1} of ${roundBase + rounds.length}`;
     $('disc').classList.remove('revealed', 'playing');
     $('art').hidden = true; $('art').removeAttribute('src'); $('qmark').hidden = false;
     $('play').classList.toggle('pic', pic);
@@ -2223,8 +2297,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       $('pnext').textContent = last ? 'Finish' : nextText;
     } else {
       $('feedback').textContent = ''; $('feedback').className = 'feedback';
-      $('qnext').hidden = true; $('qnext').textContent = last ? (cfg.mode === 'host' ? 'Final scores' : 'See your score') : nextText;
-      $('qreplay').hidden = pic;
+      $('qnext').hidden = true; $('qnext').textContent = last ? (cur.vs ? 'See who matches' : cfg.mode === 'host' ? 'Final scores' : 'See your score') : nextText;
+      $('qreplay').hidden = pic || !!cur.vs;
+      $('options').classList.toggle('vs', !!cur.vs);
       hideBoards(''); $('timer').hidden = false;
       setTimer(cfg.limit);
       $('lyric').hidden = true;
@@ -2244,7 +2319,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       } else renderOptions();
       /* In a lobby game the answers stay out of sight on this screen too until the shared start. */
       $('options').style.visibility = cfg.mode === 'host' ? 'hidden' : '';
-      if (cfg.mode === 'host') { H.ph = 'load'; H.got = new Map(); H.nextEnd = 0; H.go = 0; clearTimeout(H.goT); H.rdy = new Set(); H.hold = null; clearTimeout(H.holdT); hostBroadcast(); }
+      if (cfg.mode === 'host') { H.ph = 'load'; H.vp = 0; H.vsAt = 0; cur.vsN = 0; H.got = new Map(); H.nextEnd = 0; H.go = 0; clearTimeout(H.goT); H.rdy = new Set(); H.hold = null; clearTimeout(H.holdT); hostBroadcast(); }
     }
     if (lyric && !cur.ly) return lyricWait(cur);
     loadClip();
@@ -2470,7 +2545,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!H || !cfg || cfg.mode !== 'host') return;
     try {
       localStorage.setItem('chartclips.live', JSON.stringify({ at: Date.now(), code: H.code, cfg, setNo, done: roundBase + results.length, n: roundBase + rounds.length,
-        players: [...H.players].map(([pid, p]) => [pid, p.name, p.score, p.hits]) }));
+        players: [...H.players].map(([pid, p]) => [pid, p.name, p.score, p.hits, p.vs || null]) }));
     } catch (e) {}
   }
   function liveLoad(code) {
@@ -2505,7 +2580,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* A game this device was hosting, cut short: its players and scores come back. */
     H.live = liveLoad(code);
     if (H.live) {
-      for (const [pid, name, sc, hits] of H.live.players) H.players.set(String(pid), { name: String(name), score: +sc || 0, hits: +hits || 0, last: 0, c: -1, miss: 0, seen: 0 });
+      for (const [pid, name, sc, hits, vs] of H.live.players) H.players.set(String(pid), { name: String(name), score: +sc || 0, hits: +hits || 0, last: 0, c: -1, miss: 0, seen: 0, vs: vs && typeof vs === 'object' ? vs : {} });
       const me = H.players.get('host');
       if (me) $('host-name').value = me.name;
     }
@@ -2538,7 +2613,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     renderLobby(); hostPing();
   }
   function hostPick(i) {
-    if (!H || H.pz || H.ph !== 'q' || cfg.guess === 'lyric' || !cur || !cur.t0 || !H.players.has('host') || H.got.has('host')) return;
+    if (!H || H.pz || H.ph !== 'q' || cfg.guess === 'lyric' || !cur || !cur.t0 || !H.players.has('host') || H.got.has('host') || (cur.vs && i > 1)) return;
+    if (cur.vs) { const b = $('opt-' + i); if (b) b.classList.add('picked'); }
     H.got.set('host', { c: i, secs: Math.max(0, Math.min(cfg.limit, (performance.now() - cur.t0) / 1000)) });
     hostFeedback();
     if (allIn()) hostReveal(); else hostPing();
@@ -2659,7 +2735,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function closeLobby() {
     if (!H) return;
     H.ph = 'closed'; hostBroadcast();
-    clearInterval(H.beat); clearTimeout(H.pingT); clearTimeout(H.holdT); clearTimeout(H.goT);
+    clearInterval(H.beat); clearTimeout(H.pingT); clearTimeout(H.holdT); clearTimeout(H.goT); clearTimeout(H.vsT);
     const net = H.net; setTimeout(() => net.close(), 400);
     H = null;
     liveDrop();
@@ -2742,7 +2818,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         H.got.set(m.pid, { txt, hit: gradeTyped(cur, txt), secs });
       } else {
         const c = Number(m.c);
-        if (![0, 1, 2, 3].includes(c)) return;
+        if (![0, 1, 2, 3].includes(c) || (cur.vs && c > 1)) return;
         H.got.set(m.pid, { c, secs });
       }
       hostFeedback();
@@ -2751,7 +2827,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function hostFeedback() {
     if (!H || H.ph !== 'q') return;
-    $('feedback').textContent = (H.got.has('host') ? 'You\u2019re locked in \u00b7 ' : '') + `${H.got.size} of ${H.players.size} answered`;
+    $('feedback').textContent = (H.got.has('host') ? 'You\u2019re locked in \u00b7 ' : '') + `${H.got.size} of ${H.players.size} ${cur && cur.vs ? 'voted' : 'answered'}`;
     $('feedback').className = 'feedback';
   }
   /* A timed lyric: the song plays and the words come up as they are sung... */
@@ -2819,6 +2895,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       clearInterval(countTimer); countTimer = 0;
       $('qnext').textContent = $('qnext').textContent.replace(/ in \d+$/, '');
     }
+    if (cur.vs) { clearTimeout(H.vsT); H.pz.vsLeft = Math.max(0, cfg.clip * 1000 - (now - H.vsAt)); }
     audio.pause(); $('disc').classList.remove('playing');
     setStatus('Paused');
     hostBroadcast();
@@ -2832,6 +2909,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* The time spent paused is not on anyone's clock. */
     if ((H.ph === 'q' || H.ph === 'sing') && cur.t0) cur.t0 += now - z.at;
     if (H.ph === 'q') hostClockRun();
+    if (cur.vs && (H.ph === 'q' || H.ph === 'sing')) { H.vsAt = now - (cfg.clip * 1000 - z.vsLeft); clearTimeout(H.vsT); H.vsT = setTimeout(vsSwitch, z.vsLeft); }
     if (H.ph === 'rv' && z.left && cfg.next > 0) nextCountdown(Math.max(3000, z.left));
     if (z.playing) tryPlay();
     hostBroadcast();
@@ -2868,11 +2946,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       li.append(i); rb.append(li);
     }
     for (const t of top.slice(0, 3)) { const li = boardItem(t[2], t[0], t[1]); if (me != null && t[0] === me) li.classList.add('me'); ob.append(li); }
+    $(pre + 'board-title').textContent = 'Top 3 overall';
     for (const id of BOARD_IDS) $(pre + id).hidden = false;
   }
   const roundScores = () => [...H.players.values()].map(p => cfg.guess === 'lyric' ? [p.name, p.last, p.said || ''] : [p.name, p.last]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   function hostReveal() {
     if (!H || H.ph !== 'q' || !cur) return;
+    if (cur.vs) return vsReveal();
     /* A host who is playing keeps their eyes on the answers, so those stay where they are. */
     const lyric = cfg.guess === 'lyric' && !!cur.ly, anchor = $(lyric ? 'lyric' : 'options');
     const heldY = H.players.has('host') ? anchor.getBoundingClientRect().top : null;
@@ -2923,6 +3003,131 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (heldY != null) window.scrollBy(0, anchor.getBoundingClientRect().top - heldY);
     hostBroadcast();
   }
+  /* ---------- This or that, on the host's screen ----------
+     The first song plays for the clip length, then the second, and then the vote opens.
+     While the vote is open the two go on taking turns, so there is always one to hear. */
+  /* Which of the two is playing: its cover on the disc, its card lit. */
+  function vsShow() {
+    const s = H.vp ? cur.song2 : cur.song;
+    for (const j of [0, 1]) { const b = $('opt-' + j); if (b) b.classList.toggle('playing', j === H.vp && H.ph !== 'rv'); }
+    if (s.art) {
+      const img = $('art');
+      img.onload = () => { img.hidden = false; $('qmark').hidden = true; };
+      img.src = s.art.replace('100x100bb', '400x400bb');
+      $('disc').classList.add('revealed');
+    }
+  }
+  function vsPlay(i) {
+    H.vp = i; H.vsAt = performance.now();
+    const s = i ? cur.song2 : cur.song;
+    try { audio.volume = elVol(); } catch (e) {}
+    audio.loop = true; hush(audio, false);
+    audio.src = clipSrc(s.pv);
+    tryPlay();
+    vsShow();
+  }
+  function vsListen() {
+    if (!H || H.ph !== 'load' || !cur) return;
+    H.ph = 'sing'; H.vp = 0; cur.vsN = 0; H.vsAt = performance.now();
+    setStatus('First, this one');
+    vsShow(); hostBroadcast();
+    clearTimeout(H.vsT); H.vsT = setTimeout(vsSwitch, cfg.clip * 1000);
+  }
+  function vsSwitch() {
+    if (!H || H.pz || !cur || !cur.vs || (H.ph !== 'sing' && H.ph !== 'q')) return;
+    cur.vsN++;
+    vsPlay(1 - H.vp);
+    clearTimeout(H.vsT); H.vsT = setTimeout(vsSwitch, cfg.clip * 1000);
+    if (cur.vsN === 1) { setStatus('Now this one'); hostBroadcast(); }
+    /* Both have been heard: the vote opens, and its clock starts. */
+    else if (cur.vsN === 2) { cur.t0 = performance.now(); setStatus('Which do you like more?'); hostClock(); }
+    else hostBroadcast();
+  }
+  /* Who voted for which of the two. */
+  function vsTally() { const t = [[], []]; for (const p of H.players.values()) if (p.c === 0 || p.c === 1) t[p.c].push(p.name); return t; }
+  /* Every two players who have both voted on at least one pair: how often they chose the same song. The closest first. */
+  function vsPairs() {
+    const ps = [...H.players.values()], out = [];
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      const a = ps[i].vs || {}, b = ps[j].vs || {};
+      let both = 0, same = 0;
+      for (const k in a) if (k in b) { both++; if (a[k] === b[k]) same++; }
+      if (both) out.push({ a: ps[i], b: ps[j], same, both, pct: same / both });
+    }
+    return out.sort((x, y) => y.pct - x.pct || y.both - x.both || x.a.name.localeCompare(y.a.name));
+  }
+  /* For each player, the others with the closest taste first: [name, same choices, pairs both voted on]. */
+  function vsMine(full) {
+    const pairs = vsPairs(), out = {}, keep = full ? (H.players.size <= 12 ? 99 : 5) : 3;
+    for (const [pid, p] of H.players) out[pid] = pairs.filter(x => x.a === p || x.b === p).slice(0, keep).map(x => [x.a === p ? x.b.name : x.a.name, x.same, x.both]);
+    return out;
+  }
+  /* A short list of matches, where the leaders go in the other games. */
+  function vsList(pre, rows, title) {
+    const ob = $(pre + 'board'); ob.textContent = '';
+    rows.forEach((m, i) => {
+      const li = document.createElement('li');
+      const b = document.createElement('b'); b.textContent = m[0];
+      const e = document.createElement('i'); e.textContent = `${m[1]} of ${m[2]}`;
+      li.append(`${i + 1}.`, b, e); ob.append(li);
+    });
+    $(pre + 'board-title').textContent = title;
+    $(pre + 'board-title').hidden = ob.hidden = !rows.length;
+  }
+  function vsReveal() {
+    clearInterval(quizTimer); quizTimer = 0; clearTimeout(H.vsT);
+    /* Votes are kept under the game and the pair, so "Play again" adds to what is known about each two players. */
+    const key = setNo + '.' + (roundBase + idx);
+    for (const [pid, p] of H.players) {
+      const g = H.got.get(pid);
+      p.c = g ? g.c : -1; p.last = 0;
+      if (g) { p.vs = p.vs || {}; p.vs[key] = g.c; }
+    }
+    H.ph = 'rv'; phase = 'revealed';
+    results.push({ song: cur.song });
+    liveSave();
+    const t = vsTally(), mine = H.players.has('host') ? H.players.get('host').c : -1, win = t[0].length === t[1].length ? -1 : t[0].length > t[1].length ? 0 : 1;
+    $('feedback').textContent = ''; $('feedback').className = 'feedback';
+    cur.options.forEach((o, j) => {
+      const b = $('opt-' + j), n = t[j].length;
+      b.classList.toggle('picked', j === mine);
+      const e = document.createElement('em');
+      e.textContent = `${n} ${n === 1 ? 'vote' : 'votes'}` + (n ? ': ' + t[j].slice(0, 12).join(', ') + (n > 12 ? ` and ${n - 12} more` : '') : '');
+      b.append(e);
+    });
+    const none = !t[0].length && !t[1].length;
+    setStatus(none ? 'Nobody voted' : win < 0 ? 'A split room' : 'The room prefers');
+    $('ans-title').textContent = none ? '' : win < 0 ? `${t[0].length} each` : cur.options[win].t;
+    $('ans-artist').textContent = win < 0 ? '' : cur.options[win].a;
+    $('ans-meta').textContent = win < 0 ? '' : `${t[win].length} to ${t[1 - win].length}`;
+    /* The room's choice plays on. */
+    if (win >= 0 && win !== H.vp) vsPlay(win); else vsShow();
+    const pairs = vsPairs();
+    if (pairs.length && pairs[0].both >= 3) vsList('', pairs.slice(0, 3).map(x => [`${x.a.name} & ${x.b.name}`, x.same, x.both]), 'Closest tastes so far');
+    $('timer').hidden = true;
+    $('qnext').hidden = false;
+    $('qnext').focus({ preventScroll: true });
+    if (cfg.next > 0 && !H.pz) nextCountdown();
+    hostBroadcast();
+  }
+  /* The end of a This or that game: every two players, the closest tastes first. */
+  function vsEnd() {
+    const pairs = vsPairs(), n = H.players.size, played = roundBase + results.length, top = pairs[0];
+    $('end-big').textContent = !results.length ? 'Game ended' : !top ? (n < 2 ? 'It takes two to compare' : 'Nobody voted') : `${top.a.name} & ${top.b.name} match best`;
+    $('end-sub').textContent = (top ? `They chose the same song ${top.same} ${top.same === 1 ? 'time' : 'times'} out of ${top.both}. ` : '') + `${played} ${played === 1 ? 'pair' : 'pairs'} this game, ${n} ${n === 1 ? 'player' : 'players'}. Game code ${H.code}.`;
+    const list = $('end-list'); list.textContent = '';
+    for (const x of pairs) {
+      const li = document.createElement('li');
+      const y = document.createElement('span'); y.className = 'yr'; y.textContent = ord(1 + pairs.filter(z => z.pct > x.pct).length);
+      const m = document.createElement('span'); m.textContent = `${x.a.name} & ${x.b.name}`;
+      const w = document.createElement('span'); w.className = 'who'; w.textContent = `the same choice ${x.same} of ${x.both} times`; m.append(w);
+      const res = document.createElement('span'); res.className = 'res ok'; res.textContent = Math.round(x.pct * 100) + '%';
+      li.append(y, m, res); list.append(li);
+    }
+    $('again').hidden = cfg.rounds === 'all';
+    showView('end');
+  }
+
   /* After the answer, a bar runs down to the next song, so the room knows when to hush. */
   function nextCountdown(ms) {
     const total = cfg.next * 1000, end = performance.now() + (ms > 0 ? ms : total), label = $('qnext').textContent.replace(/ in \d+$/, '');
@@ -2947,16 +3152,20 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     try { localStorage.setItem('chartclips.hostbeat', String(Date.now())); } catch (e) {}
     clearTimeout(H.pingT); H.pingT = 0;
     const st = { k: 's', seq: ++H.seq, ph: H.ph, r: idx, n: rounds.length, lim: cfg.limit, ids: [...H.players.keys()], snd: cfg.phones && !isFrame(cfg.src) ? 1 : 0 };
+    const vs = !!(cur && cur.vs);
+    if (cfg.guess === 'vs') st.vs = 1;
     /* A movie frame round: the still each phone shows. */
     if (cur && cur.song.frame && cur.pic && ['load', 'q', 'rv'].includes(H.ph)) st.img = frameUrl(cur.pic);
     /* A face, not a film: 1 for a person, 2 for a painting. */
     if (cur && cur.song.face) st.fc = cur.song.face === 'country' ? 5 : cur.song.face === 'brand' ? 4 : cur.song.face === 'landmark' ? 3 : cur.song.face === 'painting' ? 2 : 1;
     if (cur && cur.song.tv) st.tv = 1;
-    if (cfg.phones && cur && cur.song.pv && ['load', 'sing', 'q', 'rv'].includes(H.ph)) st.pv = cur.song.pv;
+    if (cfg.phones && cur && cur.song.pv && ['load', 'sing', 'q', 'rv'].includes(H.ph)) st.pv = (vs && H.vp ? cur.song2 : cur.song).pv;
     /* The song or still after this one, so each phone can fetch it ahead of time. */
     const nx = rounds[idx + 1];
     if (cfg.phones && nx && !nx.song.frame && nx.song.pv && ['load', 'sing', 'q', 'rv'].includes(H.ph)) st.nv = nx.song.pv;
     if (nx && nx.song.frame && nx.pic && ['load', 'q', 'rv'].includes(H.ph)) st.ni = frameUrl(nx.pic);
+    /* This or that: while the first song of a pair plays, the second is the one to fetch. */
+    if (cfg.phones && vs && (H.ph === 'load' || (H.ph === 'sing' && !cur.vsN))) st.nv = cur.song2.pv;
     /* How far into the song the host is, for phones playing it and for phones following the words. */
     if (cur && ['sing', 'q', 'rv'].includes(H.ph)) st.at = +audio.currentTime.toFixed(2);
     /* Once the start is named, the phones are sent what they will show at that moment. */
@@ -2967,7 +3176,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       st.ly = cur.ly.film ? { t: '', a: '', pre: '', vis: '', n: cur.ly.n, film: 1 } : { t: cur.song.t, a: cur.song.a, pre: cur.ly.pre, vis: cur.ly.vis, n: cur.ly.n };
       if (cur.ly.rows) { st.ly.rows = cur.ly.rows; st.ly.stop = cur.ly.stop; }
     }
-    if (cur && !lyric && (tp === 'q' || tp === 'rv')) st.o = cur.options.map(o => cfg.guess === 'artist' ? [who(o)] : cfg.artist ? [o.t, o.a] : [o.t]);
+    if (cur && !lyric && (tp === 'q' || tp === 'rv' || (vs && tp === 'sing'))) st.o = cur.options.map(o => vs ? [o.t, o.a, o.art || ''] : cfg.guess === 'artist' ? [who(o)] : cfg.artist ? [o.t, o.a] : [o.t]);
+    /* Which of the two is playing, and how many turns have been played. */
+    if (vs && ['sing', 'q', 'rv'].includes(tp)) { st.vp = H.vp || 0; st.vn = cur.vsN || 0; }
     if (H.pz) st.pz = 1;
     if (roundBase) st.b = roundBase;
     /* Each player's points so far, so a phone that comes back mid-game shows its own. */
@@ -2977,10 +3188,13 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const all = standings(); st.res = {};
       for (const x of all) st.res[x.pid] = [x.p.last, x.p.score, x.rank, x.p.c].concat(lyric ? [x.p.said || ''] : []);
       st.top = all.slice(0, 5).map(x => [x.p.name, x.p.score, x.rank]);
-      if (H.ph === 'rv') st.rd = roundScores();
+      if (H.ph === 'rv' && !vs) st.rd = roundScores();
+      /* This or that: who voted for which, and for each player the closest tastes so far. */
+      if (cfg.guess === 'vs') st.vm = vsMine(H.ph === 'end');
+      if (vs && H.ph === 'rv') { const t = vsTally(); st.vc = [t[0].length, t[1].length]; st.vt = t.map(a => a.slice(0, 8)); }
     }
     if (H.ph === 'rv' && H.nextEnd) { st.nx = Math.max(0, Math.round(H.nextEnd - performance.now())); st.nxl = cfg.next; }
-    if (cur && H.ph === 'rv') { st.ok = lyric ? -1 : cur.options.indexOf(cur.song); if (st.ly) st.ly.ans = cur.ly.ans; st.song = [cur.song.t, cur.song.a, cur.song.y, cur.song.r, cur.song.id]; }
+    if (cur && H.ph === 'rv') { st.ok = lyric ? -1 : cur.options.indexOf(cur.song); if (st.ly) st.ly.ans = cur.ly.ans; if (!vs) st.song = [cur.song.t, cur.song.a, cur.song.y, cur.song.r, cur.song.id]; }
     H.net.send(st);
   }
   function hostPing() { if (H && !H.pingT) H.pingT = setTimeout(hostBroadcast, 150); }
@@ -3271,7 +3485,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function playerClock() {
     const st = P && P.st;
     if (!st || st.pz || st.ph !== 'q' || P.tq || (st.ly && st.ly.rows)) return;
-    const now = performance.now(), waiting = st.img ? P.imgOk !== st.img : st.snd && st.pv && !P.mute && !P.blocked;
+    const now = performance.now(), waiting = st.vs ? false : st.img ? P.imgOk !== st.img : st.snd && st.pv && !P.mute && !P.blocked;
     if (!waiting || now - P.qAt > 4000) { P.tq = now; renderPlayer(); }
   }
   pAudio.addEventListener('playing', () => {
@@ -3397,7 +3611,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const answered = !!st && st.ph === 'q' && ((P.ans && P.ans.r === st.r) || (st.got || []).includes(P.pid));
     const late = !!st && st.ph === 'q' && !answered && performance.now() > P.deadline;
     const waited = performance.now() - P.t0 > 7000;
-    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!st.pz, P.score, !!P.tq, P.stopR === st.r, st.img || '', P.imgOk === st.img].join('|') : 'none|' + waited;
+    const key = st ? [st.ph, st.r, P.in, answered, late, st.ids.length, mine ? mine[1] : '', P.lost, st.snd, P.mute, P.blocked, st.nx != null, !!st.pz, P.score, !!P.tq, P.stopR === st.r, st.img || '', P.imgOk === st.img, st.vp, st.vn].join('|') : 'none|' + waited;
     if (key === P.key) return;
     P.key = key;
     /* Where the answers sit now, so the page can be held still when things above them change. */
@@ -3417,14 +3631,35 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('pl-q').hidden = true; hideBoards('pl-'); $('pl-timer').hidden = false;
     if (mine) P.score = mine[1]; else if (st && st.ph === 'lobby') P.score = 0;
     const inGame = !!st && ['load', 'sing', 'q', 'rv'].includes(st.ph), pic = inGame && !!st.img;
-    $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `${st.fc ? 'Picture' : pic ? 'Film' : 'Song'} ${(st.b || 0) + st.r + 1} of ${(st.b || 0) + st.n}` : `Code ${P.code}`;
+    $('pl-count').textContent = P.lost ? 'Reconnecting\u2026' : inGame ? `${st.vs ? 'Pair' : st.fc ? 'Picture' : pic ? 'Film' : 'Song'} ${(st.b || 0) + st.r + 1} of ${(st.b || 0) + st.n}` : `Code ${P.code}`;
     /* The still is up from the moment it has loaded until the next film. */
     const pf = $('pl-frame'), picOn = pic && P.in && P.imgOk === st.img && (st.ph === 'rv' || (st.ph === 'q' && !st.pz));
     if (pf.hidden === picOn) pf.hidden = !picOn;
     /* The blacked-out name of a logo comes back with the answer. */
     if (st.img && P.img === st.img && pf.classList.contains('veil')) veil(pf, st.img, st.ph !== 'rv');
     $('pl-round-title').textContent = st && st.fc ? 'This picture' : pic ? 'This film' : 'This song';
-    $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' ? `${fmt(P.score)} pts` : '';
+    $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' && !st.vs ? `${fmt(P.score)} pts` : '';
+    box.classList.toggle('vs', !!(st && st.vs));
+    /* This or that: the two songs, the one that is playing lit; after the vote, who chose which. */
+    const vsOpts = (live, picked) => {
+      box.textContent = '';
+      (st.o || []).forEach((o, i) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'opt';
+        if (o[2]) { const im = document.createElement('img'); im.alt = ''; im.src = o[2].replace('100x100bb', '200x200bb'); b.append(im); }
+        const t = document.createElement('b'); t.textContent = o[0]; b.append(t);
+        if (o[1]) { const a = document.createElement('span'); a.textContent = o[1]; b.append(a); }
+        if (st.ph !== 'rv' && i === st.vp) b.classList.add('playing');
+        if (live) b.addEventListener('click', () => playerAnswer(i)); else b.disabled = true;
+        if (picked === i) b.classList.add('picked');
+        if (st.ph === 'rv' && st.vc) {
+          const n = st.vc[i] || 0, names = (st.vt && st.vt[i]) || [], e = document.createElement('em');
+          e.textContent = `${n} ${n === 1 ? 'vote' : 'votes'}` + (names.length ? ': ' + names.join(', ') + (n > names.length ? ` and ${n - names.length} more` : '') : '');
+          b.append(e);
+        }
+        box.append(b);
+      });
+      $('pl-q').hidden = false;
+    };
     const options = (live, picked) => {
       box.textContent = '';
       (st.o || []).forEach((o, i) => {
@@ -3470,6 +3705,28 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       big.textContent = 'Paused'; sub.textContent = 'The host has paused the game.';
     } else if (st.ph === 'load') {
       big.textContent = 'Get ready'; sub.textContent = pic ? 'A picture from a film is coming.' : 'The song plays on the host\u2019s screen.';
+    } else if (st.vs && st.ph === 'sing') {
+      big.textContent = st.vp ? 'Now this one' : 'First, this one';
+      sub.textContent = 'Listen to both, then vote for the one you like more.';
+      vsOpts(false);
+    } else if (st.vs && st.ph === 'q') {
+      const c = P.ans && P.ans.r === st.r ? P.ans.c : -1;
+      if (answered) { big.textContent = 'Locked in'; sub.textContent = 'Waiting for the others.'; vsOpts(false, c); }
+      else if (late) { big.textContent = 'Time\u2019s up'; big.classList.add('bad'); vsOpts(false); }
+      else { big.textContent = 'Which do you like more?'; sub.textContent = 'There is no right answer.'; vsOpts(true); }
+    } else if (st.vs && st.ph === 'rv') {
+      const vc = st.vc || [0, 0], c = mine ? mine[3] : -1, win = vc[0] === vc[1] ? -1 : vc[0] > vc[1] ? 0 : 1;
+      const mm = (st.vm && st.vm[P.pid]) || [];
+      big.textContent = !vc[0] && !vc[1] ? 'Nobody voted' : c < 0 ? 'The room has voted' : win < 0 ? 'A split room' : c === win ? 'You\u2019re with the room' : 'You went your own way';
+      sub.textContent = st.nx != null ? (st.r + 1 >= st.n ? 'Who matches whom when the bar runs out.' : 'Next pair when the bar runs out.') : st.pz ? 'The host has paused the game.' : '';
+      $('pl-timer').hidden = st.nx == null;
+      vsOpts(false, c);
+      if (mm.length && mm[0][2] >= 3) vsList('pl-', mm.slice(0, 3), 'Closest to you so far');
+    } else if (st.vs && st.ph === 'end') {
+      const mm = (st.vm && st.vm[P.pid]) || [];
+      big.textContent = mm.length ? `Your closest match: ${mm[0][0]}` : 'Game over';
+      sub.textContent = (mm.length ? `You two chose the same song ${mm[0][1]} ${mm[0][1] === 1 ? 'time' : 'times'} out of ${mm[0][2]}. ` : '') + 'Stay here if the host is starting another game.';
+      vsList('pl-', mm, 'Closest to you');
     } else if (st.ph === 'q' && answered && st.ly) {
       big.textContent = 'Locked in'; sub.textContent = 'Waiting for the others.';
       lyShow(false);
@@ -3590,6 +3847,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     cur.options.forEach((o, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'opt'; b.id = 'opt-' + i;
+      if (cur.vs && o.art) { const im = document.createElement('img'); im.alt = ''; im.src = o.art.replace('100x100bb', '200x200bb'); b.append(im); }
       const t = document.createElement('b'); t.textContent = cfg.guess === 'artist' ? who(o) : o.t;
       b.append(t);
       if (cfg.artist && cfg.guess !== 'artist') { const a = document.createElement('span'); a.textContent = o.a; b.append(a); }
@@ -3669,6 +3927,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (host) {
       liveDrop();
       H.ph = 'end'; hostBroadcast();
+      if (cfg.guess === 'vs') return vsEnd();
       const all = standings(), winners = all.filter(x => x.rank === 1 && x.p.score > 0).map(x => x.p.name);
       $('end-big').textContent = !results.length ? 'Game ended' : !winners.length ? 'No points scored' : winners.length > 1 ? `${winners.join(' & ')} tie` : `${winners[0]} wins`;
       const played = roundBase + results.length;
