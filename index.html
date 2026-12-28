@@ -540,7 +540,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 63.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 64.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -1843,6 +1843,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     for (const [pid, p] of H.players) if (holdsFor(pid, p, now) && !H.rdy.has(pid)) p.miss = (p.miss || 0) + 1;
     H.hold = null; clearTimeout(H.holdT);
     H.go = Date.now() + GO_LEAD; H.gp = h.round.ly && h.round.ly.rows ? 'sing' : 'q';
+    /* The song has been running with no sound. It goes back to its start now, still silent,
+       so that the move is long over when it is heard: every screen is then about a second in. */
+    if (!h.round.song.frame) rewindTo(audio, 0);
     setStatus('Get ready');
     hostBroadcast();
     clearTimeout(H.goT);
@@ -1850,9 +1853,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function clipStart() {
     /* A clip that stalled while everyone waited is given a new moment when it comes back. */
-    if (audio.readyState < 3) { H.go = 0; cur.ready = false; watchLoad(cur); hostBroadcast(); return; }
-    try { audio.currentTime = 0; } catch (e) {}
-    hush(audio, false);
+    if (audio.readyState < 3) { H.go = 0; cur.ready = false; cur.stalled = true; watchLoad(cur); hostBroadcast(); return; }
+    unhush(audio);
     if (audio.paused) tryPlay();
     phase = 'playing';
     const timed = !!cur.ly && !!cur.ly.rows;
@@ -1863,6 +1865,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('disc').classList.add('playing');
     clearInterval(tickTimer); tickTimer = setInterval(tick, 40);
   }
+  /* A clip that stalled at the named moment and has come back without a new 'playing'. */
+  for (const ev of ['seeked', 'canplay']) audio.addEventListener(ev, () => {
+    if (!cur || !cur.stalled || phase !== 'loading' || !cfg || cfg.mode !== 'host' || !H || H.ph !== 'load' || audio.paused || audio.readyState < 3) return;
+    cur.stalled = false; cur.ready = true; hostCue(cur, clipStart);
+  });
   audio.addEventListener('ended', stopClip);
   audio.addEventListener('error', () => {
     if (!cur || phase !== 'loading') return;
@@ -2132,9 +2139,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (phase === 'stuck' && cfg.guess === 'lyric' && !cur.ly) { idx--; nextRound(); return; }
     if (phase === 'stuck') { failStreak = 0; cur.retried = false; phase = 'loading'; setStatus('Loading clip'); loadClip(); return; }
     if (phase !== 'revealed') { phase = 'loading'; setStatus('Listen'); }
+    const live = !audio.paused && !audio.muted;
+    if (live) hush(audio, true);
     try { audio.volume = elVol(); audio.currentTime = 0; } catch (e) {}
     setProgress(0);
     tryPlay();
+    if (live) unhush(audio);
   }
 
   function clipDone() {
@@ -2799,7 +2809,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function plStarted(st) {
     const el = Math.max(0, performance.now() - P.goAt);
     st.ph = st.gp === 'sing' ? 'sing' : 'q';
-    st.at = +(el / 1000).toFixed(2);
+    st.at = +((el + GO_LEAD) / 1000).toFixed(2);
     if (st.ph === 'q') { st.left = Math.max(0, st.lim * 1000 - el); st.got = st.got || []; }
   }
   /* The host has named the moment the question starts: wait for it on this phone's clock. */
@@ -2813,8 +2823,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.ph !== 'load' || wait <= 0) return plGo();
     /* A phone that has not measured its clock yet waits for word that the host has started. */
     if (!(wait < 5000)) { P.goR = -1; return; }
+    /* This phone's silent copy goes to where it must be at that moment (about a second in), while still silent. */
+    if (st.snd && st.pv && !P.mute && !P.blocked && P.preOn === st.pv && !pAudio.paused) rewindTo(pAudio, Math.max(0, (GO_LEAD - wait) / 1000));
     P.goTimer = setTimeout(plGo, wait);
   }
+  /* How far into the song the host is right now, for a start that has been named: it was a second in at that moment. */
+  const plHead = st => GO_LEAD / 1000 + (P.off == null ? 0 : Math.max(0, Math.min(5, (Date.now() + P.off - st.go) / 1000)));
   function plGo() {
     if (!P) return;
     clearTimeout(P.goTimer);
@@ -2829,9 +2843,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     let heard = !sound;
     if (sound) {
       P.played = st.r;
-      /* The song has been running with no sound since the host got ready: back to its start, and heard. */
-      if (P.preOn === st.pv && !pAudio.paused && pAudio.readyState >= 3) { try { pAudio.currentTime = 0; } catch (e) {} pAudio.loop = true; hush(pAudio, false); heard = true; }
-      else playClipOnPhone({ at: 0 });
+      /* The song has been running with no sound since the host got ready, and went back to its
+         start when the moment was named (plArm): now it is heard. */
+      if (P.preOn === st.pv && !pAudio.paused && pAudio.readyState >= 3) { rewindTo(pAudio, plHead(st), 0.6); pAudio.loop = true; unhush(pAudio); heard = true; }
+      else playClipOnPhone({ at: plHead(st) });
     }
     if (st.ph === 'q') {
       P.r = st.r; P.qAt = now; P.deadline = now + st.lim * 1000;
@@ -2868,11 +2883,25 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const needGain = (() => { try { const p = new Audio(); p.volume = 0.5; return p.volume !== 0.5; } catch (e) { return true; } })();
   const gainNodes = [];
   /* Silences one of the players, or lets it be heard again, whichever way its sound is routed. */
+  const hushNo = new Map();
   function hush(el, on) {
+    hushNo.set(el, (hushNo.get(el) || 0) + 1);
     try { el.muted = !!on; } catch (e) {}
     const g = gainNodes[[audio, pAudio, tAudio].indexOf(el)];
     if (g) g.gain.value = on ? 0 : vol;
   }
+  /* Lets a silent player be heard, but not while it is still on its way to another place in
+     the song. An iPhone goes on playing the old place for a moment after being told to move,
+     so sound let out too soon is a burst of the wrong part, a gap, and then the right part. */
+  function unhush(el) {
+    if (!el.seeking) return hush(el, false);
+    const n = hushNo.get(el);
+    let wait = 0;
+    const done = () => { clearTimeout(wait); el.removeEventListener('seeked', done); if (hushNo.get(el) === n) hush(el, false); };
+    el.addEventListener('seeked', done); wait = setTimeout(done, 700);
+  }
+  /* Moves a player to a place in the song, unless it is as good as there already. */
+  function rewindTo(el, t, slack) { try { if (Math.abs(el.currentTime - t) > (slack || 0.3)) el.currentTime = t; } catch (e) {} }
   function applyVol() {
     gainNodes.forEach((g, i) => { g.gain.value = [audio, pAudio, tAudio][i].muted ? 0 : vol; });
     if (!needGain) { try { audio.volume = elVol(); pAudio.volume = elVol(); tAudio.volume = elVol(); } catch (e) {} }
@@ -2956,10 +2985,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     clearTimeout(pStop);
     pAudio.loop = true;
     const go = () => {
-      hush(pAudio, false);
-      try { const d = pAudio.duration, t = isFinite(d) && d > 0 ? el % d : el; if (t > 0.7) pAudio.currentTime = t; else if (pAudio.currentTime > 0.05) pAudio.currentTime = 0; } catch (e) {}
+      /* Silent while it moves to its place, heard once it is there. */
+      if (!pAudio.paused) hush(pAudio, true);
+      try { const d = pAudio.duration, t = isFinite(d) && d > 0 ? el % d : el; rewindTo(pAudio, t, 0.6); } catch (e) {}
       const p = pAudio.play();
       if (p && p.catch) p.catch(err => { if (P && err && err.name === 'NotAllowedError') { P.blocked = true; P.played = -1; renderPlayer(); } });
+      unhush(pAudio);
     };
     if (pAudio.readyState >= 1) go(); else { pAudio.addEventListener('loadedmetadata', go, { once: true }); if (pAudio.paused) pAudio.load(); }
   }
