@@ -540,7 +540,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 65.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 66.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -752,18 +752,23 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      One more set, chosen like a genre: the film is the answer and the composer stands where
      the artist does. Place is the film's standing among the best-known scores, 1 the most
      famous, and the difficulty dial goes by it. After the ranked scores (SCORE_RANKED of
-     them) come the scores of the other films in the frames set, famous or not, in the order
-     of how well known the film is. */
-  const SCORES = 'Movie scores';
+     them) the file holds the scores of the other films in the frames set, famous or not, in
+     the order of how well known the film is. They make two sets: "Movie scores" is the
+     ranked, famous ones alone, and "All movie scores" is every score in the file. */
+  const SCORES = 'Movie scores', SCORES_ALL = 'All movie scores';
   const SCORE_RANKED = window.SCORE_RANKED || (window.SCORE_SONGS || []).length;
-  for (const a of window.SCORE_SONGS || []) {
-    const s = { genre: SCORES, score: true, place: a[0], r: 1, t: a[1], a: a[2], id: a[3] || 0, pv: a[4] || '', art: a[5] || '', y: a[6] || 0, cue: a[7] || '' };
-    s.k = 'score|' + norm(s.t);
-    /* Three points a place down to 400 at the 201st, then an even slope to 100 at the last, as for the frames. */
-    const last = window.SCORE_SONGS.length;
-    s.fame = s.place <= 201 || last <= 201 ? Math.max(100, 1000 - (s.place - 1) * 3) : Math.round(400 - (s.place - 201) * 300 / (last - 201));
-    s.ranked = s.place <= SCORE_RANKED;
-    GSONGS.push(s);
+  {
+    const rows = window.SCORE_SONGS || [], last = rows.length, every = [];
+    for (const a of rows) {
+      const mk = (genre, key) => ({ genre, score: true, place: a[0], r: 1, t: a[1], a: a[2], id: a[3] || 0, pv: a[4] || '', art: a[5] || '', y: a[6] || 0, cue: a[7] || '', k: key + '|' + norm(a[1]) + (/\(\d{4}\)$/.test(a[1]) ? '|' + a[6] : ''), ranked: a[0] <= SCORE_RANKED });
+      if (a[0] <= SCORE_RANKED) { const s = mk(SCORES, 'score'); s.fame = Math.max(100, 1000 - (s.place - 1) * 3); GSONGS.push(s); }
+      /* Three points a place down to 400 at the 201st, then an even slope to 100 at the last, as for the frames. */
+      const s = mk(SCORES_ALL, 'scoreall');
+      s.fame = s.place <= 201 || last <= 201 ? Math.max(100, 1000 - (s.place - 1) * 3) : Math.round(400 - (s.place - 201) * 300 / (last - 201));
+      every.push(s);
+    }
+    /* The second set is only offered when it holds more than the first. */
+    if (last > SCORE_RANKED) GSONGS.push(...every);
   }
   /* Classical pieces (classical.js): [place, piece, composer, trackId, previewUrl, artUrl, year, track].
      One more set, chosen like a genre: the piece is the answer and the composer stands
@@ -801,7 +806,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   const GENRES = [...new Set(GSONGS.map(s => s.genre))];
   const genreOf = src => String(src).startsWith('genre:') ? String(src).slice(6) : '';
-  const isScore = src => genreOf(src) === SCORES;
+  const isScore = src => genreOf(src) === SCORES || genreOf(src) === SCORES_ALL;
   const isFrame = src => genreOf(src) === FRAMES;
   const isMovie = src => isScore(src) || isFrame(src);
   const isClassical = src => genreOf(src) === CLASSICAL;
@@ -850,8 +855,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   }
   function fillYears() {
     const group = label => { const g = document.createElement('optgroup'); g.label = label; $('src').append(g); return g; };
-    const sc = genreSongs(SCORES);
-    const fr = genreSongs(FRAMES), music = GENRES.filter(g => g !== SCORES && g !== FRAMES);
+    const sc = genreSongs(SCORES), sa = genreSongs(SCORES_ALL);
+    const fr = genreSongs(FRAMES), music = GENRES.filter(g => g !== SCORES && g !== SCORES_ALL && g !== FRAMES);
     if (music.length) {
       const gg = group('Genres');
       for (const g of music) {
@@ -861,7 +866,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     if (sc.length || fr.length) {
       const mg = group('Movies');
-      for (const [list, name] of [[sc, SCORES], [fr, FRAMES]]) {
+      for (const [list, name] of [[sc, SCORES], [sa, SCORES_ALL], [fr, FRAMES]]) {
         if (!list.length) continue;
         const ys = list.map(s => s.y).filter(Boolean);
         mg.append(new Option(`${name}, ${list.length} films (${Math.min(...ys)} to ${Math.max(...ys)})`, 'genre:' + name));
