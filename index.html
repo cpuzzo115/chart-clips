@@ -542,7 +542,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces, Famous paintings and Famous landmarks show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 76.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces, Famous paintings and Famous landmarks show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 77.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -839,6 +839,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   /* An athlete's sport, read from the one-line description. */
   const SPORTS = [['gridiron', /american football|quarterback/], ['soccer', /foot|soccer/], ['basketball', /basketball/], ['baseball', /baseball/], ['hockey', /hockey/], ['tennis', /tennis/], ['golf', /golf/], ['fight', /box|martial/], ['racing', /racing|racecar|formula/]];
   const sportOf = d => { const t = String(d).toLowerCase(); for (const [k, re] of SPORTS) if (re.test(t)) return k; return ''; };
+  /* What sort of place a landmark is, read the same way. */
+  const PLACES = [['tall', /tower|skyscraper|obelisk|wheel/], ['bridge', /bridge|viaduct|aqueduct|dam\b|canal/], ['holy', /church|cathedral|basilica|mosque|temple|shrine|pagoda|abbey|chapel|worship|religious|holy|mausoleum/],
+    ['palace', /palace|castle|fort|citadel|residence|ch\u00e2teau|hotel|resort/], ['statue', /statue|sculpture|monument|memorial|figures|fountain|\bbell\b|arch\b|stairs/],
+    ['nature', /mount|volcano|falls|waterfall|canyon|rock|cliffs|\bbay\b|geyser|dome|peak|springs|basin|island|heritage site in vietnam/], ['ancient', /ancient|ruins|pre-columbian|neolithic|pyramid|inca\b|maya/], ['building', /building|museum|terminal|house|centre|center|seat of|meeting place|plaza|square/]];
+  const placeOf = d => { const t = String(d).toLowerCase(); for (const [k, re] of PLACES) if (re.test(t)) return k; return ''; };
   const plAsk = st => st.fc === 3 ? 'Which landmark?' : st.fc === 2 ? 'Which painting?' : st.fc ? 'Who is this?' : 'Which film?';
   const askText = s => s && s.face === 'landmark' ? 'Which landmark?' : s && s.face === 'painting' ? 'Which painting?' : s && s.face ? 'Who is this?' : 'Which film?';
   /* A picture that is not a film still takes the shape it has, as tall as the screen allows. */
@@ -1166,7 +1171,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const sport = song.kind === 'athlete' ? sportOf(song.a) : '', mates = sport ? base.filter(x => x.kind === 'athlete' && sportOf(x.a) === sport) : [];
       const from = mates.length >= 6 ? mates : base;
       const nearBy = years => from.filter(x => x.kind === song.kind && Math.abs(x.born - song.born) <= years);
-      let near = song.face !== 'person' ? base : nearBy(span);
+      /* A landmark goes among others of its sort (towers, bridges, temples), where there are enough. */
+      const sort = song.face === 'landmark' ? placeOf(song.a) : '', alike = sort ? base.filter(x => placeOf(x.a) === sort) : [];
+      let near = song.face !== 'person' ? (alike.length >= 6 ? alike : base) : nearBy(span);
       /* Too few from those years (a president of the last fifty): look three times as far before taking anyone. */
       if (song.face === 'person' && near.length < 6) near = nearBy(span * 3);
       const pool = near.length >= 6 ? near : from, gap = x => Math.abs(x.fame - song.fame);
