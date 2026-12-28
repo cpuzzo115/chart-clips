@@ -542,7 +542,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces shows each picture straight from TMDB or Wikimedia Commons, and its facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 72.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces shows each picture straight from TMDB or Wikimedia Commons, and its facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 73.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -3546,6 +3546,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     clearTimers(); audio.pause(); cur = null; phase = 'idle';
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     const quiz = cfg.mode === 'quiz', host = cfg.mode === 'host' && !!H;
+    /* What one round is called on the end screen. */
+    const one = isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : 'song';
     $('again').textContent = host ? 'Play again' : 'Play another set';
     $('home-btn').textContent = host ? 'Close lobby' : 'Change settings';
     $('end').classList.toggle('tv', host);
@@ -3555,7 +3557,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const all = standings(), winners = all.filter(x => x.rank === 1 && x.p.score > 0).map(x => x.p.name);
       $('end-big').textContent = !results.length ? 'Game ended' : !winners.length ? 'No points scored' : winners.length > 1 ? `${winners.join(' & ')} tie` : `${winners[0]} wins`;
       const played = roundBase + results.length;
-      $('end-sub').textContent = `${played} ${played === 1 ? 'song' : 'songs'}, ${all.length} ${all.length === 1 ? 'player' : 'players'}. Game code ${H.code}.`;
+      $('end-sub').textContent = `${played} ${played === 1 ? one : one + 's'}, ${all.length} ${all.length === 1 ? 'player' : 'players'}. Game code ${H.code}.`;
       const list = $('end-list'); list.textContent = '';
       for (const x of all) {
         const li = document.createElement('li');
@@ -3576,7 +3578,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       $('end-sub').textContent = `${hit} of ${results.length} right.`;
     } else {
       $('end-big').textContent = results.length ? 'That\u2019s the set' : 'Game ended';
-      $('end-sub').textContent = results.length ? `${results.length} ${results.length === 1 ? 'song' : 'songs'} played.` : 'No songs were revealed.';
+      $('end-sub').textContent = results.length ? `${results.length} ${results.length === 1 ? one : one + 's'} played.` : `No ${one}s were revealed.`;
     }
     const list = $('end-list');
     list.textContent = '';
