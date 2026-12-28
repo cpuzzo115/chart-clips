@@ -546,7 +546,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 84.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 85.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -876,7 +876,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     ['tech', /software|technology|internet|social|video|streaming|\bapp\b|electronic|console|web|search|online|messag|comput|operating system|browser|network|gaming|game|telecom|wireless/]];
   const tradeOf = d => { const t = String(d).toLowerCase(); for (const [k, re] of TRADES) if (re.test(t)) return k; return ''; };
   /* What makes two pictures of a set alike, for the wrong answers: the sort of landmark, a brand's trade, a country's part of the world. */
-  const sortOf = x => x.face === 'landmark' ? placeOf(x.a) : x.face === 'brand' ? tradeOf(x.a) : x.face === 'country' ? x.a : '';
+  /* For a country's wrong answers all of Europe is one part of the world, and so are Asia and the Americas. */
+  const landOf = a => /Europe/.test(a) ? 'Europe' : /Asia/.test(a) ? 'Asia' : /America/.test(a) ? 'Americas' : a;
+  const sortOf = x => x.face === 'landmark' ? placeOf(x.a) : x.face === 'brand' ? tradeOf(x.a) : '';
   const plAsk = st => st.tv ? 'Which show?' : st.fc === 5 ? 'Which country?' : st.fc === 4 ? 'Which brand?' : st.fc === 3 ? 'Which landmark?' : st.fc === 2 ? 'Which painting?' : st.fc ? 'Who is this?' : 'Which film?';
   const askText = s => s && s.tv ? 'Which show?' : s && s.face === 'country' ? 'Which country?' : s && s.face === 'brand' ? 'Which brand?' : s && s.face === 'landmark' ? 'Which landmark?' : s && s.face === 'painting' ? 'Which painting?' : s && s.face ? 'Who is this?' : 'Which film?';
   /* A picture that is not a film still takes the shape it has, as tall as the screen allows. */
@@ -1239,10 +1241,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const sport = song.kind === 'athlete' ? sportOf(song.a) : '', mates = sport ? base.filter(x => x.kind === 'athlete' && sportOf(x.a) === sport) : [];
       const from = mates.length >= 6 ? mates : base;
       const nearBy = years => from.filter(x => x.kind === song.kind && Math.abs(x.born - song.born) <= years);
-      /* A landmark goes among others of its sort (towers, bridges, temples), a brand among its trade and a
-         country among its neighbours, where there are enough. */
+      /* A landmark goes among others of its sort (towers, bridges, temples) and a brand among its trade,
+         where there are enough. A country's wrong answers are never from its own part of the world:
+         neighbours were too hard to tell apart. */
       const sort = sortOf(song), alike = sort ? base.filter(x => sortOf(x) === sort) : [];
-      let near = song.face !== 'person' ? (alike.length >= 6 ? alike : base) : nearBy(span);
+      let near = song.face === 'country' ? base.filter(x => landOf(x.a) !== landOf(song.a)) : song.face !== 'person' ? (alike.length >= 6 ? alike : base) : nearBy(span);
       /* Too few from those years (a president of the last fifty): look three times as far before taking anyone. */
       if (song.face === 'person' && near.length < 6) near = nearBy(span * 3);
       const pool = near.length >= 6 ? near : from, gap = x => Math.abs(x.fame - song.fame);
