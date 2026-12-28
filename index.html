@@ -542,7 +542,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces shows each picture straight from TMDB or Wikimedia Commons, and its facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 69.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces shows each picture straight from TMDB or Wikimedia Commons, and its facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 70.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -812,12 +812,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      or picked from four. kind is celeb, history or painting; year is the year of birth, or the
      year a painting was made; fame runs from 1,000 down to 100 within each kind. The pictures
      are shown straight from TMDB or Wikimedia Commons. The years have no say here, so the
-     From and To settings are put away. */
-  const FACES = 'Famous faces';
+     From and To settings are put away. Every picture is in the set of its kind and in the
+     mixed set, "Famous faces", under one key, so a face seen in one is not soon shown in the other. */
+  const FACES = 'Famous faces', FACE_KINDS = { celeb: 'Celebrities', history: 'Historical figures', painting: 'Paintings' };
+  const FACE_SETS = [FACES, ...Object.values(FACE_KINDS)];
+  const FACE_WHAT = { [FACES]: 'people and paintings', Celebrities: 'celebrities', 'Historical figures': 'historical figures', Paintings: 'paintings' };
   const FACE_LEVEL = { 1: 'the best-known faces', 2: 'leans toward well-known faces', 3: 'every picture equally likely', 4: 'leans toward lesser-known faces', 5: 'the least-known faces' };
   for (const a of window.FACE_ROWS || []) {
     if (!(a[6] || []).length) continue;
-    GSONGS.push({ genre: FACES, frame: true, face: a[0] === 'painting' ? 'painting' : 'person', kind: a[0], place: 0, r: 1, t: a[1], a: a[2] || '', id: 0, pv: '', art: '', y: 0, born: a[3] || 0, sex: a[4] || '', fame: a[5] || 100, pics: [], hard: a[6], alts: a[7] || [], file: a[8] || '', k: 'face|' + norm(a[1]) });
+    const mk = genre => ({ genre, frame: true, face: a[0] === 'painting' ? 'painting' : 'person', kind: a[0], place: 0, r: 1, t: a[1], a: a[2] || '', id: 0, pv: '', art: '', y: 0, born: a[3] || 0, sex: a[4] || '', fame: a[5] || 100, pics: [], hard: a[6], alts: a[7] || [], file: a[8] || '', k: 'face|' + norm(a[1]) });
+    GSONGS.push(mk(FACES));
+    if (FACE_KINDS[a[0]]) GSONGS.push(mk(FACE_KINDS[a[0]]));
   }
   const plAsk = st => st.fc === 2 ? 'Which painting?' : st.fc ? 'Who is this?' : 'Which film?';
   const askText = s => s && s.face === 'painting' ? 'Which painting?' : s && s.face ? 'Who is this?' : 'Which film?';
@@ -827,7 +832,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const genreOf = src => String(src).startsWith('genre:') ? String(src).slice(6) : '';
   const isScore = src => genreOf(src) === SCORES || genreOf(src) === SCORES_ALL;
   /* A picture set: film stills, or faces. */
-  const isFace = src => genreOf(src) === FACES;
+  const isFace = src => FACE_SETS.includes(genreOf(src));
   const isFrame = src => genreOf(src) === FRAMES || isFace(src);
   const isMovie = src => isScore(src) || isFrame(src);
   const isClassical = src => genreOf(src) === CLASSICAL;
@@ -877,7 +882,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function fillYears() {
     const group = label => { const g = document.createElement('optgroup'); g.label = label; $('src').append(g); return g; };
     const sc = genreSongs(SCORES), sa = genreSongs(SCORES_ALL);
-    const fr = genreSongs(FRAMES), music = GENRES.filter(g => g !== SCORES && g !== SCORES_ALL && g !== FRAMES && g !== FACES);
+    const fr = genreSongs(FRAMES), music = GENRES.filter(g => g !== SCORES && g !== SCORES_ALL && g !== FRAMES && !FACE_SETS.includes(g));
     if (music.length) {
       const gg = group('Genres');
       for (const g of music) {
@@ -894,7 +899,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       }
     }
     const fc = genreSongs(FACES);
-    if (fc.length) group('People and paintings').append(new Option(`${FACES}, ${fc.length} pictures`, 'genre:' + FACES));
+    if (fc.length) {
+      const fg = group('People and paintings');
+      fg.append(new Option(`${FACES}, all ${fc.length} pictures`, 'genre:' + FACES));
+      /* A kind gets its own set once there are enough of it to fill the answer choices. */
+      for (const name of Object.values(FACE_KINDS)) { const n = genreSongs(name).length; if (n >= 8) fg.append(new Option(`${name}, ${n}`, 'genre:' + name)); }
+    }
     if (ARTISTS.length) {
       const ag = group('Artists');
       if (ARTISTS.length > 1) ag.append(new Option('All artists, mixed', 'all'));
@@ -1088,7 +1098,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} ${kind === 'score' ? 'film scores' : kind === 'frame' ? 'films' : kind === 'face' ? 'pictures' : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? 'people and paintings' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
+      ? `${n} ${kind === 'score' ? 'film scores' : kind === 'frame' ? 'films' : kind === 'face' ? 'pictures' : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -1494,15 +1504,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      and by first and last name without the middle ones; and anything goes by its other names. */
   const FACE_STOP = new Set(['a', 'an', 'the', 'of', 'with', 'in', 'on', 'at', 'and', 'la', 'le', 'de', 'da', 'di', 'van', 'von', 'jr', 'sr']);
   const faceKey = s => { const w = filmKey(s), v = w.filter(x => !FACE_STOP.has(x)); return v.length ? v : w; };
-  const FACE_LAST = new Map();
+  const FACE_LAST = new Map(), FACE_FULL = new Map();
   function faceForms(song) {
     if (!FACE_LAST.has(song.genre)) {
       const m = new Map();
       for (const x of genreSongs(song.genre)) if (x.face === 'person') { const w = faceKey(x.t); if (w.length > 1) m.set(w[w.length - 1], (m.get(w[w.length - 1]) || 0) + 1); }
       FACE_LAST.set(song.genre, m);
     }
-    const full = faceKey(song.t), out = [full];
-    const add = w => { const j = w.join(''); if (j && !out.some(o => o.join('') === j)) out.push(w); };
+    /* A short form that is someone else's whole name is not this one's ("Michael Jordan" for Michael B. Jordan). */
+    if (!FACE_FULL.has(song.genre)) FACE_FULL.set(song.genre, new Set(genreSongs(song.genre).map(x => faceKey(x.t).join(''))));
+    const full = faceKey(song.t), out = [full], taken = FACE_FULL.get(song.genre);
+    const add = w => { const j = w.join(''); if (j && !taken.has(j) && !out.some(o => o.join('') === j)) out.push(w); };
     if (song.face === 'person' && full.length > 1) {
       const last = full[full.length - 1];
       /* The surname alone is enough, and so is the surname after some other first name ("Leo DiCaprio", "Abe Lincoln"). */
