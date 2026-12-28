@@ -540,7 +540,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 66.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 67.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -760,7 +760,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   {
     const rows = window.SCORE_SONGS || [], last = rows.length, every = [];
     for (const a of rows) {
-      const mk = (genre, key) => ({ genre, score: true, place: a[0], r: 1, t: a[1], a: a[2], id: a[3] || 0, pv: a[4] || '', art: a[5] || '', y: a[6] || 0, cue: a[7] || '', k: key + '|' + norm(a[1]) + (/\(\d{4}\)$/.test(a[1]) ? '|' + a[6] : ''), ranked: a[0] <= SCORE_RANKED });
+      const mk = (genre, key) => ({ genre, score: true, place: a[0], r: 1, t: a[1], a: a[2], id: a[3] || 0, pv: a[4] || '', art: a[5] || '', y: a[6] || 0, cue: a[7] || '', k: key + '|' + norm(a[1]) + '|' + a[6], ranked: a[0] <= SCORE_RANKED });
       if (a[0] <= SCORE_RANKED) { const s = mk(SCORES, 'score'); s.fame = Math.max(100, 1000 - (s.place - 1) * 3); GSONGS.push(s); }
       /* Three points a place down to 400 at the 201st, then an even slope to 100 at the last, as for the frames. */
       const s = mk(SCORES_ALL, 'scoreall');
