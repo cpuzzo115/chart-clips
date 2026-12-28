@@ -544,7 +544,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 81.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 82.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -853,7 +853,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const mk = genre => ({ genre, frame: true, face: kinds.includes('brand') ? 'brand' : kind === 'painting' || kind === 'landmark' || kind === 'country' ? kind : 'person', kind, place: 0, r: 1, t: a[1], a: a[2] || '', id: 0, pv: '', art: '', y: 0, born: a[3] || 0, sex: a[4] || '', fame: a[5] || 100, pics: [], hard: a[6], alts: a[7] || [], file: a[8] || '', k: 'face|' + norm(a[1]) });
     if (kind === 'painting') { GSONGS.push(mk(PAINTS)); continue; }
     if (kind === 'landmark') { GSONGS.push(mk(LANDS)); continue; }
-    if (kind === 'country') { GSONGS.push(mk(WORLD)); continue; }
+    /* A country is asked once for each of its photographs, so a long game keeps finding new streets. */
+    if (kind === 'country') { a[6].forEach((pic, i) => GSONGS.push(Object.assign(mk(WORLD), { hard: [pic], file: '', k: 'face|' + norm(a[1]) + '|' + i }))); continue; }
     if (kinds.includes('brand')) { GSONGS.push(mk(BRANDS)); if (kinds.includes('luxury')) GSONGS.push(mk(LUX)); continue; }
     GSONGS.push(mk(FACES));
     for (const k of kinds) if (FACE_KINDS[k]) GSONGS.push(mk(FACE_KINDS[k]));
@@ -968,7 +969,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (ld.length >= 8 || wd.length >= 8) {
       const pg = group('Places');
       if (ld.length >= 8) pg.append(new Option(`${LANDS}, ${ld.length}`, 'genre:' + LANDS));
-      if (wd.length >= 8) pg.append(new Option(`${WORLD}, ${wd.length} countries`, 'genre:' + WORLD));
+      if (wd.length >= 8) pg.append(new Option(`${WORLD}, ${new Set(wd.map(x => x.t)).size} countries`, 'genre:' + WORLD));
     }
     const bd = genreSongs(BRANDS), lx = genreSongs(LUX);
     if (bd.length >= 8) {
@@ -1175,7 +1176,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? 'pictures' : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
+      ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? (genreOf(c.src) === WORLD ? 'photos' : 'pictures') : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
