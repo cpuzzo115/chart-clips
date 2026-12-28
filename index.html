@@ -540,7 +540,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 60.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 61.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -711,6 +711,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <script src="artists.js"></script>
 <script src="genres.js"></script>
 <script src="scores.js"></script>
+<script src="classical.js"></script>
 <script src="frames.js"></script>
 <script src="pop.js"></script>
 <script>
@@ -758,6 +759,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     s.fame = Math.max(100, 1000 - (s.place - 1) * 3);
     GSONGS.push(s);
   }
+  /* Classical pieces (classical.js): [place, piece, composer, trackId, previewUrl, artUrl, year, track].
+     One more set, chosen like a genre: the piece is the answer and the composer stands
+     where the artist does. Place is the piece's standing among the best-known, 1 the most
+     famous, and the difficulty dial goes by it. The year is when the piece was written. */
+  const CLASSICAL = 'Classical';
+  for (const a of window.CLASSICAL_PIECES || []) {
+    const s = { genre: CLASSICAL, classical: true, place: a[0], r: 1, t: a[1], a: a[2], id: a[3] || 0, pv: a[4] || '', art: a[5] || '', y: a[6] || 0, cue: a[7] || '' };
+    s.k = 'classical|' + norm(s.t) + '|' + norm(s.a);
+    s.fame = Math.max(100, 1000 - (s.place - 1) * 3);
+    GSONGS.push(s);
+  }
   /* Movie frames (frames.js): [place, film, director, year, [obvious shots], [less obvious shots]].
      One more set chosen like a genre. A round shows one still from the film in place of a
      clip, and the film is the answer; the director stands where the artist does. A film's
@@ -786,8 +798,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const isScore = src => genreOf(src) === SCORES;
   const isFrame = src => genreOf(src) === FRAMES;
   const isMovie = src => isScore(src) || isFrame(src);
-  /* Songs and films each keep their own "Players guess". A film's starts on typing its name. */
-  const GUESS = { movie: 'lyric', song: 'song' }, kindOf = src => isMovie(src) ? 'movie' : 'song';
+  const isClassical = src => genreOf(src) === CLASSICAL;
+  /* Songs, films and classical pieces each keep their own "Players guess". A film's starts on typing its name. */
+  const GUESS = { movie: 'lyric', song: 'song', classical: 'song' }, kindOf = src => isMovie(src) ? 'movie' : isClassical(src) ? 'classical' : 'song';
   let srcKind = 'song', lastGuess = 'song';
   const genreSongs = g => GSONGS.filter(s => s.genre === g);
   /* Sources where each song has its own artist, so players can guess the artist. */
@@ -837,7 +850,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const gg = group('Genres');
       for (const g of music) {
         const ys = genreSongs(g).map(s => s.y).filter(Boolean);
-        gg.append(new Option(`${g}, ${genreSongs(g).length} songs` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
+        gg.append(new Option(`${g}, ${genreSongs(g).length} ${g === CLASSICAL ? 'pieces' : 'songs'}` + (ys.length ? ` (${Math.min(...ys)} to ${Math.max(...ys)})` : ''), 'genre:' + g));
       }
     }
     if (sc.length || fr.length) {
@@ -862,7 +875,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       /* The set's first and last year as of now, so a range saved at either end can follow the set when it grows. */
       o.span = yearSpan(o.src || 'charts');
       GUESS[kindOf(o.src || 'charts')] = o.guess;
-      o.gk = { movie: GUESS.movie, song: GUESS.song };
+      o.gk = { movie: GUESS.movie, song: GUESS.song, classical: GUESS.classical };
       o.pts = PTS;
       localStorage.setItem('chartclips.settings', JSON.stringify(o));
     } catch (e) { /* storage may be unavailable; the game works without it */ }
@@ -889,7 +902,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (typeof o.auto === 'boolean') $('auto').checked = o.auto;
     if (typeof o.artist === 'boolean') $('artist').checked = o.artist;
     if (typeof o.phones === 'boolean') $('phones').checked = o.phones;
-    for (const k of ['movie', 'song']) if (o.gk && ['song', 'artist', 'lyric'].includes(o.gk[k])) GUESS[k] = o.gk[k];
+    for (const k of ['movie', 'song', 'classical']) if (o.gk && ['song', 'artist', 'lyric'].includes(o.gk[k])) GUESS[k] = o.gk[k];
+    GUESS.classical = GUESS.classical === 'lyric' ? 'song' : GUESS.classical;
     /* Points saved when picked and typed answers each had one set for every mode start each mode off from those. */
     for (const k of PTS_MODES) {
       const saved = o.pts && (o.pts[k] || o.pts[ptsDef(k) === SPEED_DEF.typed ? 'typed' : 'pick']);
@@ -907,11 +921,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const PTS_NAMES = {
     'song:song': 'Guess the song title', 'song:artist': 'Guess the artist', 'song:lyric': 'Finish the lyric',
     'score:song': 'Movie scores, pick the film', 'score:artist': 'Movie scores, pick the composer', 'score:lyric': 'Movie scores, type the film',
-    'frame:song': 'Movie frames, pick the film', 'frame:lyric': 'Movie frames, type the film'
+    'frame:song': 'Movie frames, pick the film', 'frame:lyric': 'Movie frames, type the film',
+    'classical:song': 'Classical, pick the piece', 'classical:artist': 'Classical, pick the composer'
   };
   const PTS_MODES = Object.keys(PTS_NAMES);
   const ptsDef = k => SPEED_DEF[k.endsWith(':lyric') ? 'typed' : 'pick'];
-  const ptsMode = (src, guess) => (isFrame(src) ? 'frame' : isScore(src) ? 'score' : 'song') + ':' + guess;
+  const ptsMode = (src, guess) => (isFrame(src) ? 'frame' : isScore(src) ? 'score' : isClassical(src) ? 'classical' : 'song') + ':' + guess;
   const PTS = {};
   for (const k of PTS_MODES) PTS[k] = ptsDef(k).map(x => x.slice());
   let ptsShown = '';
@@ -949,7 +964,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const r = $('rounds').value;
     let src = $('src').value || 'charts';
     /* For a film the typed answer is its name. A movie frame has nothing else to guess. */
-    const g = $('guess').value, guess = mode() === 'host' && (g === 'lyric' || (g === 'artist' && !isFrame(src))) ? g : 'song';
+    const g = $('guess').value, guess = mode() === 'host' && ((g === 'lyric' && !isClassical(src)) || (g === 'artist' && !isFrame(src))) ? g : 'song';
     /* One artist's songs all have the same answer, so guessing the artist mixes them all. */
     if (guess === 'artist' && !manyArtists(src)) src = 'all';
     return {
@@ -1006,12 +1021,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (mode() === 'host' && $('guess').value === 'artist' && !manyArtists($('src').value)) $('src').value = 'all';
     yearOptions();
     const scoring = isScore($('src').value), movie = scoring || framing, go = $('guess').options;
-    go[0].textContent = movie ? 'The film (pick from four)' : 'The song title';
-    go[1].textContent = scoring ? 'The composer (no film shown)' : 'The artist (no song title shown)';
+    /* A classical piece has no lyric to finish, and its name is picked, not typed. */
+    const classical = isClassical($('src').value);
+    if (classical && $('guess').value === 'lyric') $('guess').value = 'song';
+    go[0].textContent = movie ? 'The film (pick from four)' : classical ? 'The piece (pick from four)' : 'The song title';
+    go[1].textContent = scoring ? 'The composer (no film shown)' : classical ? 'The composer (no piece shown)' : 'The artist (no song title shown)';
     go[1].hidden = go[1].disabled = framing;
     go[2].textContent = movie ? 'The film (typed in)' : 'The next words of a lyric (typed in)';
-    $('artist').nextElementSibling.textContent = framing ? 'Show the director next to each answer choice' : scoring ? 'Show the composer next to each answer choice' : 'Show the artist next to each answer choice';
-    const c = readCfg(), kind = c.src === 'charts' ? 'charts' : scoring ? 'score' : framing ? 'frame' : genreOf(c.src) ? 'genre' : 'artist';
+    go[2].hidden = go[2].disabled = classical;
+    $('artist').nextElementSibling.textContent = framing ? 'Show the director next to each answer choice' : scoring || classical ? 'Show the composer next to each answer choice' : 'Show the artist next to each answer choice';
+    const c = readCfg(), kind = c.src === 'charts' ? 'charts' : scoring ? 'score' : framing ? 'frame' : classical ? 'classical' : genreOf(c.src) ? 'genre' : 'artist';
     document.querySelectorAll('[data-for], [data-src], [data-not]').forEach(el => {
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || el.dataset.not === c.guess;
     });
@@ -1031,7 +1050,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} ${kind === 'score' ? 'film scores' : kind === 'frame' ? 'films' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
+      ? `${n} ${kind === 'score' ? 'film scores' : kind === 'frame' ? 'films' : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -1070,7 +1089,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const titles = new Set([norm(song.t)]), near = [], far = [];
       for (const x of shuffle(genreSongs(song.genre), rng)) {
         if (titles.has(norm(x.t))) continue;
-        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= (song.score || song.frame ? 10 : 2) ? near : far).push(x);
+        titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= (song.classical ? 60 : song.score || song.frame ? 10 : 2) ? near : far).push(x);
       }
       /* For a film the wrong answers are films about as well known as the right one, so a
          little-known film is never the odd one out among famous names, nor the other way round. */
@@ -3268,7 +3287,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.frame ? `Directed by ${s.a}` : s.score && s.cue ? `\u201c${s.cue}\u201d \u00b7 ${s.a}` : s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.frame ? String(s.y || '') : s.score ? `No. ${s.place} among film scores` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.frame ? String(s.y || '') : s.score ? `No. ${s.place} among film scores` + (s.y ? `, ${s.y}` : '') : s.classical ? `No. ${s.place} among classical pieces` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.id) {
       meta.append(' \u00b7 ');
       const a = document.createElement('a');
@@ -3360,7 +3379,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       else b.classList.add('dim');
     });
     const fb = $('feedback');
-    fb.textContent = `${right ? `Correct, +${pts}` : timedOut ? 'Time\u2019s up' : 'Not this time'} \u00b7 ${cur.song.score || cur.song.frame ? cur.song.y : `No. ${cur.song.r} of ${cur.song.y}`}`;
+    fb.textContent = `${right ? `Correct, +${pts}` : timedOut ? 'Time\u2019s up' : 'Not this time'} \u00b7 ${cur.song.score || cur.song.frame || cur.song.classical ? cur.song.y : `No. ${cur.song.r} of ${cur.song.y}`}`;
     fb.className = 'feedback ' + (right ? 'good' : 'bad');
     $('score').textContent = `${score.toLocaleString('en-US')} pts`;
     phase = 'revealed';
