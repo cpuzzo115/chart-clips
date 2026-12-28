@@ -542,7 +542,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces, Famous paintings and Famous landmarks show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 79.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. Famous faces, Famous paintings and Famous landmarks show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 80.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -713,6 +713,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <script src="artists.js"></script>
 <script src="genres.js"></script>
 <script src="scores.js"></script>
+<script src="tvthemes.js"></script>
 <script src="classical.js"></script>
 <script src="frames.js"></script>
 <script src="faces.js"></script>
@@ -772,6 +773,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     /* The second set is only offered when it holds more than the first. */
     if (last > SCORE_RANKED) GSONGS.push(...every);
+  }
+  /* TV themes (tvthemes.js): [place, show, composer or performer, trackId, previewUrl, artUrl, year, track].
+     One more set, built and played like the movie scores: the show is the answer, picked from
+     four or typed in. Place is the show's standing among the best-known themes. */
+  const TVS = 'TV themes';
+  for (const a of window.TV_THEMES || []) {
+    const s = { genre: TVS, score: true, tv: true, ranked: true, place: a[0], r: 1, t: a[1], a: a[2], id: a[3] || 0, pv: a[4] || '', art: a[5] || '', y: a[6] || 0, cue: a[7] || '' };
+    s.k = 'tv|' + norm(s.t) + '|' + s.y;
+    s.fame = Math.max(100, 1000 - (s.place - 1) * 4);
+    GSONGS.push(s);
   }
   /* Classical pieces (classical.js): [place, piece, composer, trackId, previewUrl, artUrl, year, track].
      One more set, chosen like a genre: the piece is the answer and the composer stands
@@ -848,13 +859,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     ['palace', /palace|castle|fort|citadel|residence|ch\u00e2teau|hotel|resort/], ['statue', /statue|sculpture|monument|memorial|figures|fountain|\bbell\b|arch\b|stairs/],
     ['nature', /mount|volcano|falls|waterfall|canyon|rock|cliffs|\bbay\b|geyser|dome|peak|springs|basin|island|heritage site in vietnam/], ['ancient', /ancient|ruins|pre-columbian|neolithic|pyramid|inca\b|maya/], ['building', /building|museum|terminal|house|centre|center|seat of|meeting place|plaza|square/]];
   const placeOf = d => { const t = String(d).toLowerCase(); for (const [k, re] of PLACES) if (re.test(t)) return k; return ''; };
-  const plAsk = st => st.fc === 3 ? 'Which landmark?' : st.fc === 2 ? 'Which painting?' : st.fc ? 'Who is this?' : 'Which film?';
-  const askText = s => s && s.face === 'landmark' ? 'Which landmark?' : s && s.face === 'painting' ? 'Which painting?' : s && s.face ? 'Who is this?' : 'Which film?';
+  const plAsk = st => st.tv ? 'Which show?' : st.fc === 3 ? 'Which landmark?' : st.fc === 2 ? 'Which painting?' : st.fc ? 'Who is this?' : 'Which film?';
+  const askText = s => s && s.tv ? 'Which show?' : s && s.face === 'landmark' ? 'Which landmark?' : s && s.face === 'painting' ? 'Which painting?' : s && s.face ? 'Who is this?' : 'Which film?';
   /* A picture that is not a film still takes the shape it has, as tall as the screen allows. */
   function fitPic(el) { if (el.naturalHeight) el.style.setProperty('--r', Math.min(1.8, Math.max(0.6, el.naturalWidth / el.naturalHeight)).toFixed(3)); }
   const GENRES = [...new Set(GSONGS.map(s => s.genre))];
   const genreOf = src => String(src).startsWith('genre:') ? String(src).slice(6) : '';
-  const isScore = src => genreOf(src) === SCORES || genreOf(src) === SCORES_ALL;
+  const isTv = src => genreOf(src) === TVS;
+  const isScore = src => genreOf(src) === SCORES || genreOf(src) === SCORES_ALL || isTv(src);
   /* A picture set: film stills, or faces. */
   const isFace = src => FACE_SETS.includes(genreOf(src));
   const isFrame = src => genreOf(src) === FRAMES || isFace(src);
@@ -906,7 +918,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function fillYears() {
     const group = label => { const g = document.createElement('optgroup'); g.label = label; $('src').append(g); return g; };
     const sc = genreSongs(SCORES), sa = genreSongs(SCORES_ALL);
-    const fr = genreSongs(FRAMES), music = GENRES.filter(g => g !== SCORES && g !== SCORES_ALL && g !== FRAMES && !FACE_SETS.includes(g));
+    const fr = genreSongs(FRAMES), music = GENRES.filter(g => g !== SCORES && g !== SCORES_ALL && g !== FRAMES && g !== TVS && !FACE_SETS.includes(g));
     if (music.length) {
       const gg = group('Genres');
       for (const g of music) {
@@ -921,6 +933,11 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         const ys = list.map(s => s.y).filter(Boolean);
         mg.append(new Option(`${name}, ${list.length} films (${Math.min(...ys)} to ${Math.max(...ys)})`, 'genre:' + name));
       }
+    }
+    const tv = genreSongs(TVS);
+    if (tv.length) {
+      const ys = tv.map(s => s.y).filter(Boolean);
+      group('TV').append(new Option(`${TVS}, ${tv.length} shows (${Math.min(...ys)} to ${Math.max(...ys)})`, 'genre:' + TVS));
     }
     const fc = genreSongs(FACES);
     if (fc.length) {
@@ -995,13 +1012,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const PTS_NAMES = {
     'song:song': 'Guess the song title', 'song:artist': 'Guess the artist', 'song:lyric': 'Finish the lyric',
     'score:song': 'Movie scores, pick the film', 'score:artist': 'Movie scores, pick the composer', 'score:lyric': 'Movie scores, type the film',
+    'tv:song': 'TV themes, pick the show', 'tv:lyric': 'TV themes, type the show',
     'frame:song': 'Movie frames, pick the film', 'frame:lyric': 'Movie frames, type the film',
     'face:song': 'People, paintings and places, pick the name', 'face:lyric': 'People, paintings and places, type the name',
     'classical:song': 'Classical, pick the piece', 'classical:artist': 'Classical, pick the composer'
   };
   const PTS_MODES = Object.keys(PTS_NAMES);
   const ptsDef = k => SPEED_DEF[k.endsWith(':lyric') ? 'typed' : 'pick'];
-  const ptsMode = (src, guess) => (isFace(src) ? 'face' : isFrame(src) ? 'frame' : isScore(src) ? 'score' : isClassical(src) ? 'classical' : 'song') + ':' + guess;
+  const ptsMode = (src, guess) => (isFace(src) ? 'face' : isFrame(src) ? 'frame' : isTv(src) ? 'tv' : isScore(src) ? 'score' : isClassical(src) ? 'classical' : 'song') + ':' + guess;
   const PTS = {};
   for (const k of PTS_MODES) PTS[k] = ptsDef(k).map(x => x.slice());
   let ptsShown = '';
@@ -1039,7 +1057,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const r = $('rounds').value;
     let src = $('src').value || 'charts';
     /* For a film the typed answer is its name. A movie frame has nothing else to guess. */
-    const g = $('guess').value, guess = mode() === 'host' && ((g === 'lyric' && !isClassical(src)) || (g === 'artist' && !isFrame(src))) ? g : 'song';
+    const g = $('guess').value, guess = mode() === 'host' && ((g === 'lyric' && !isClassical(src)) || (g === 'artist' && !isFrame(src) && !isTv(src))) ? g : 'song';
     /* One artist's songs all have the same answer, so guessing the artist mixes them all. */
     if (guess === 'artist' && !manyArtists(src)) src = 'all';
     return {
@@ -1096,15 +1114,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (mode() === 'host' && $('guess').value === 'artist' && !manyArtists($('src').value)) $('src').value = 'all';
     yearOptions();
     const scoring = isScore($('src').value), movie = scoring || framing, go = $('guess').options;
+    /* A TV theme has the show to guess and nothing else. */
+    const tving = isTv($('src').value);
+    if (tving && $('guess').value === 'artist') $('guess').value = 'lyric';
     /* A classical piece has no lyric to finish, and its name is picked, not typed. */
     const classical = isClassical($('src').value);
     if (classical && $('guess').value === 'lyric') $('guess').value = 'song';
-    go[0].textContent = facing ? 'The name (pick from four)' : movie ? 'The film (pick from four)' : classical ? 'The piece (pick from four)' : 'The song title';
+    go[0].textContent = facing ? 'The name (pick from four)' : tving ? 'The show (pick from four)' : movie ? 'The film (pick from four)' : classical ? 'The piece (pick from four)' : 'The song title';
     go[1].textContent = scoring ? 'The composer (no film shown)' : classical ? 'The composer (no piece shown)' : 'The artist (no song title shown)';
-    go[1].hidden = go[1].disabled = framing;
-    go[2].textContent = facing ? 'The name (typed in)' : movie ? 'The film (typed in)' : 'The next words of a lyric (typed in)';
+    go[1].hidden = go[1].disabled = framing || tving;
+    go[2].textContent = facing ? 'The name (typed in)' : tving ? 'The show (typed in)' : movie ? 'The film (typed in)' : 'The next words of a lyric (typed in)';
     go[2].hidden = go[2].disabled = classical;
-    $('artist').nextElementSibling.textContent = framing ? 'Show the director next to each answer choice' : scoring || classical ? 'Show the composer next to each answer choice' : 'Show the artist next to each answer choice';
+    $('artist').nextElementSibling.textContent = framing ? 'Show the director next to each answer choice' : tving ? 'Show who made the theme next to each answer choice' : scoring || classical ? 'Show the composer next to each answer choice' : 'Show the artist next to each answer choice';
     const c = readCfg(), kind = c.src === 'charts' ? 'charts' : scoring ? 'score' : facing ? 'face' : framing ? 'frame' : classical ? 'classical' : genreOf(c.src) ? 'genre' : 'artist';
     document.querySelectorAll('[data-for], [data-src], [data-not]').forEach(el => {
       el.hidden = (!!el.dataset.for && !el.dataset.for.split(' ').includes(c.mode)) || (!!el.dataset.src && !el.dataset.src.split(' ').includes(kind)) || el.dataset.not === c.guess;
@@ -1128,7 +1149,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} ${kind === 'score' ? 'film scores' : kind === 'frame' ? 'films' : kind === 'face' ? 'pictures' : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
+      ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? 'pictures' : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0;
   }
@@ -2169,7 +2190,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
           $('lyric-in').value = ''; $('lyric-in').disabled = timed; $('lyric-go').disabled = timed;
           cur.lyMax = 0;
           $('lyric-form').hidden = !H.players.has('host');
-          $('lyric-in').placeholder = cur.song.face ? 'Type the name' : cur.ly.film ? 'Type the film\u2019s name' : 'Type the missing words';
+          $('lyric-in').placeholder = cur.song.face ? 'Type the name' : cur.song.tv ? 'Type the show\u2019s name' : cur.ly.film ? 'Type the film\u2019s name' : 'Type the missing words';
           /* A film's name is the secret; a song's is not. */
           if (!cur.ly.film) { showAnswer(); for (const r of rounds.slice(idx + 1, idx + 3)) lyricReady(r); }
         }
@@ -2883,6 +2904,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (cur && cur.song.frame && cur.pic && ['load', 'q', 'rv'].includes(H.ph)) st.img = frameUrl(cur.pic);
     /* A face, not a film: 1 for a person, 2 for a painting. */
     if (cur && cur.song.face) st.fc = cur.song.face === 'landmark' ? 3 : cur.song.face === 'painting' ? 2 : 1;
+    if (cur && cur.song.tv) st.tv = 1;
     if (cfg.phones && cur && cur.song.pv && ['load', 'sing', 'q', 'rv'].includes(H.ph)) st.pv = cur.song.pv;
     /* The song or still after this one, so each phone can fetch it ahead of time. */
     const nx = rounds[idx + 1];
@@ -3370,7 +3392,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const lyShow = (live, ans) => {
       box.textContent = '';
       $('pl-lyric-song').textContent = st.ly.film ? '' : `${st.ly.t} \u00b7 ${st.ly.a}`;
-      const hint = st.ly.film && st.fc ? 'Type the name' : st.ly.film ? 'Type the film\u2019s name' : 'Type the missing words';
+      const hint = st.ly.film && st.fc ? 'Type the name' : st.ly.film && st.tv ? 'Type the show\u2019s name' : st.ly.film ? 'Type the film\u2019s name' : 'Type the missing words';
       if ($('pl-lyric-in').placeholder !== hint) $('pl-lyric-in').placeholder = hint;
       paintLyric('pl-', st.ly, ans || '', ans ? undefined : plLyT(st));
       const inp = $('pl-lyric-in'), id = `${st.r}|${st.ly.t}|${st.ly.vis}`;
@@ -3417,7 +3439,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         : pic ? 'The answers appear when the picture is on your phone.' : st.ly ? 'The lyric appears when the song starts on your phone.' : 'The answers appear when the song starts on your phone.';
     } else if (st.ph === 'q') {
       /* A heading is up from the start, so locking in swaps its words and moves nothing. */
-      if (st.ly) { big.textContent = st.ly.film ? plAsk(st) : 'Finish the lyric'; sub.textContent = st.ly.film ? (st.fc ? 'Type the name, then lock in.' : 'Type the film\u2019s name, then lock in.') : 'Type the missing words, then lock in.'; lyShow(true); }
+      if (st.ly) { big.textContent = st.ly.film ? plAsk(st) : 'Finish the lyric'; sub.textContent = st.ly.film ? (st.fc ? 'Type the name, then lock in.' : st.tv ? 'Type the show\u2019s name, then lock in.' : 'Type the film\u2019s name, then lock in.') : 'Type the missing words, then lock in.'; lyShow(true); }
       else { big.textContent = pic ? plAsk(st) : 'Your pick?'; sub.textContent = 'Faster right answers score more.'; options(true); }
     } else if (st.ph === 'rv' && st.ly) {
       const n = st.ly.n, hit = mine ? mine[3] : -1, right = hit === n;
@@ -3470,7 +3492,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.face ? s.a : s.frame ? `Directed by ${s.a}` : s.score && s.cue ? `\u201c${s.cue}\u201d \u00b7 ${s.a}` : s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.face ? '' : s.frame ? String(s.y || '') : s.score ? (s.ranked ? `No. ${s.place} among film scores` + (s.y ? `, ${s.y}` : '') : String(s.y || '')) : s.classical ? `No. ${s.place} among classical pieces` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.face ? '' : s.frame ? String(s.y || '') : s.score ? (s.ranked ? `No. ${s.place} among ${s.tv ? 'TV themes' : 'film scores'}` + (s.y ? `, ${s.y}` : '') : String(s.y || '')) : s.classical ? `No. ${s.place} among classical pieces` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.face) {
       /* Where the picture is from. A Commons picture links to its page there, which names its maker and its licence. */
       if (s.file && /commons\.wikimedia\.org/.test(cur.pic || '')) {
@@ -3586,7 +3608,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     const quiz = cfg.mode === 'quiz', host = cfg.mode === 'host' && !!H;
     /* What one round is called on the end screen. */
-    const one = genreOf(cfg.src) === PAINTS ? 'painting' : genreOf(cfg.src) === LANDS ? 'landmark' : isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : 'song';
+    const one = genreOf(cfg.src) === PAINTS ? 'painting' : genreOf(cfg.src) === LANDS ? 'landmark' : isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : isTv(cfg.src) ? 'theme' : 'song';
     $('again').textContent = host ? 'Play again' : 'Play another set';
     $('home-btn').textContent = host ? 'Close lobby' : 'Change settings';
     $('end').classList.toggle('tv', host);
