@@ -540,7 +540,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 64.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 65.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -751,12 +751,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   /* Movie scores (scores.js): [place, film, composer, trackId, previewUrl, artUrl, year, theme].
      One more set, chosen like a genre: the film is the answer and the composer stands where
      the artist does. Place is the film's standing among the best-known scores, 1 the most
-     famous, and the difficulty dial goes by it. */
+     famous, and the difficulty dial goes by it. After the ranked scores (SCORE_RANKED of
+     them) come the scores of the other films in the frames set, famous or not, in the order
+     of how well known the film is. */
   const SCORES = 'Movie scores';
+  const SCORE_RANKED = window.SCORE_RANKED || (window.SCORE_SONGS || []).length;
   for (const a of window.SCORE_SONGS || []) {
     const s = { genre: SCORES, score: true, place: a[0], r: 1, t: a[1], a: a[2], id: a[3] || 0, pv: a[4] || '', art: a[5] || '', y: a[6] || 0, cue: a[7] || '' };
     s.k = 'score|' + norm(s.t);
-    s.fame = Math.max(100, 1000 - (s.place - 1) * 3);
+    /* Three points a place down to 400 at the 201st, then an even slope to 100 at the last, as for the frames. */
+    const last = window.SCORE_SONGS.length;
+    s.fame = s.place <= 201 || last <= 201 ? Math.max(100, 1000 - (s.place - 1) * 3) : Math.round(400 - (s.place - 201) * 300 / (last - 201));
+    s.ranked = s.place <= SCORE_RANKED;
     GSONGS.push(s);
   }
   /* Classical pieces (classical.js): [place, piece, composer, trackId, previewUrl, artUrl, year, track].
@@ -1089,6 +1095,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const titles = new Set([norm(song.t)]), near = [], far = [];
       for (const x of shuffle(genreSongs(song.genre), rng)) {
         if (titles.has(norm(x.t))) continue;
+        if (song.score && filmKin(song.t, x.t)) continue;
         titles.add(norm(x.t)); (Math.abs(x.y - song.y) <= (song.classical ? 60 : song.score || song.frame ? 10 : 2) ? near : far).push(x);
       }
       /* For a film the wrong answers are films about as well known as the right one, so a
@@ -1422,19 +1429,36 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     return FILM_SETS.get(genre);
   }
+  /* Films of one series ("Toy Story" and "Toy Story 2", "Harry Potter" and each of its films).
+     A score does not tell them apart the way a picture does, so among the scores they are
+     never offered against each other, and the series name is a right answer for any of them. */
+  const FILM_TAIL = /\s+(?:\d+|ii|iii|iv|v|vi|vii|viii)$/i, FILM_KIN = new Map();
+  function filmKinKeys(t) {
+    if (!FILM_KIN.has(t)) {
+      const name = filmName(t), out = new Set([filmKey(name).join('')]), base = name.replace(FILM_TAIL, '');
+      for (const p of filmHeads(name)) out.add(filmKey(p).join(''));
+      if (base !== name) out.add(filmKey(base).join(''));
+      out.delete('');
+      FILM_KIN.set(t, out);
+    }
+    return FILM_KIN.get(t);
+  }
+  function filmKin(a, b) { const B = filmKinKeys(b); for (const k of filmKinKeys(a)) if (B.has(k)) return true; return false; }
   /* The answers a film goes by: its name, and the short names it is known by. */
   function filmForms(song) {
-    const name = filmName(song.t), full = filmKey(name), others = filmNames(song.genre), out = [full];
+    const name = filmName(song.t), full = filmKey(name), others = filmNames(song.genre), out = [full], loose = !!song.score;
     const add = (text, min, mine) => { const w = filmKey(text), j = w.join(''); if (w.length >= min && j && (mine || !others.has(j)) && !out.some(o => o.join('') === j)) out.push(w); };
     const { texts, num } = filmBits(name), n = num ? ' ' + num : '';
     const head = texts[0] || '', sub = texts.length > 1 ? texts[texts.length - 1] : '';
     /* The series name, where no other film there has it, and the series name with the number. */
-    if (texts.length > 1 || num) add(head, full.length >= 4 ? 1 : 2);
+    if (texts.length > 1 || num) add(head, full.length >= 4 ? 1 : 2, loose);
     if (num) add(head + n, 2);
     /* What comes after the colon: "The Two Towers", or one long word such as "Ragnarok". */
     if (sub) { const w = filmKey(sub); add(sub, w.length === 1 && w[0].length >= 5 ? 1 : 2); if (num) add(sub + n, 2); }
     const m = head.match(FILM_AND);
-    if (m) { add(m[1], 2); add(m[2], 2); if (num) add(m[2] + n, 2); }
+    if (m) { add(m[1], 2, loose); add(m[2], 2); if (num) add(m[2] + n, 2); }
+    /* A score: "Toy Story" is right for "Toy Story 2". */
+    if (loose && FILM_TAIL.test(name)) add(name.replace(FILM_TAIL, ''), 1, true);
     for (const a of FILM_ALIAS[name] || []) add(a, 1, true);
     return out;
   }
@@ -3318,7 +3342,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.frame ? `Directed by ${s.a}` : s.score && s.cue ? `\u201c${s.cue}\u201d \u00b7 ${s.a}` : s.a;
     const meta = $('ans-meta');
-    meta.textContent = s.frame ? String(s.y || '') : s.score ? `No. ${s.place} among film scores` + (s.y ? `, ${s.y}` : '') : s.classical ? `No. ${s.place} among classical pieces` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
+    meta.textContent = s.frame ? String(s.y || '') : s.score ? (s.ranked ? `No. ${s.place} among film scores` + (s.y ? `, ${s.y}` : '') : String(s.y || '')) : s.classical ? `No. ${s.place} among classical pieces` + (s.y ? `, ${s.y}` : '') : s.genre ? `No. ${s.r} in ${s.genre}` + (s.y ? `, ${s.y}` : '') : s.set ?`No. ${s.r} of ${ASIZE[s.set]} ${s.set} songs` + (s.y ? `, ${s.y}` : '') : `No. ${s.r} song of ${s.y}`;
     if (s.id) {
       meta.append(' \u00b7 ');
       const a = document.createElement('a');
