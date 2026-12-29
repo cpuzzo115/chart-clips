@@ -567,7 +567,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 98.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 99.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -733,17 +733,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=98"></script>
-<script src="songs.js?v=98"></script>
-<script src="artists.js?v=98"></script>
-<script src="genres.js?v=98"></script>
-<script src="scores.js?v=98"></script>
-<script src="tvthemes.js?v=98"></script>
-<script src="classical.js?v=98"></script>
-<script src="frames.js?v=98"></script>
-<script src="faces.js?v=98"></script>
-<script src="pop.js?v=98"></script>
-<script src="tags.js?v=98"></script>
+<script src="songs-old.js?v=99"></script>
+<script src="songs.js?v=99"></script>
+<script src="artists.js?v=99"></script>
+<script src="genres.js?v=99"></script>
+<script src="scores.js?v=99"></script>
+<script src="tvthemes.js?v=99"></script>
+<script src="classical.js?v=99"></script>
+<script src="frames.js?v=99"></script>
+<script src="faces.js?v=99"></script>
+<script src="pop.js?v=99"></script>
+<script src="tags.js?v=99"></script>
 <script>
 (() => {
   'use strict';
@@ -1829,7 +1829,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=98';
+      s.src = 'sync.js?v=99';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
@@ -3231,7 +3231,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function hostBroadcast() {
     if (!H) return;
     paintPause();
-    try { localStorage.setItem('chartclips.hostbeat', String(Date.now())); } catch (e) {}
+    try { localStorage.setItem('chartclips.hostbeat', String(Date.now())); localStorage.setItem('chartclips.hostlast', String(Date.now())); } catch (e) {}
     clearTimeout(H.pingT); H.pingT = 0;
     const st = { k: 's', seq: ++H.seq, ph: H.ph, r: idx, n: rounds.length, lim: cfg.limit, ids: [...H.players.keys()], snd: cfg.phones && !isFrame(cfg.src) ? 1 : 0 };
     const vs = !!(cur && cur.vs);
@@ -4171,7 +4171,19 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* The host's own screen, reloaded: straight back to the same lobby, same code. */
     let mine = '';
     try { mine = localStorage.getItem('chartclips.code') || ''; } catch (e) {}
-    if (hosting && (!invited || invited === hosting)) { $('mode-host').checked = true; refreshHome(); openLobby(); }
+    /* A tab left over from an earlier game (its own old code, or a lobby this phone once opened): the phone has
+       since joined another game in another tab, and that newest game is the one to go back to. */
+    const last = lastGame();
+    let lastAt = 0, hostAt = 0;
+    try { lastAt = +(JSON.parse(localStorage.getItem('chartclips.last')) || {}).at || 0; hostAt = +localStorage.getItem('chartclips.hostlast') || 0; } catch (e) {}
+    const stale = !!last && !!savedMe().name && (!invited || invited === back || invited === hosting) &&
+      (hosting ? hostAt > 0 && lastAt > hostAt && last !== hosting && !liveLoad(hosting) : !!back && last !== back);
+    if (stale) {
+      try { sessionStorage.removeItem('chartclips.hosting'); } catch (e) {}
+      if (/^https?:$/.test(location.protocol)) { try { history.replaceState(null, '', `${location.pathname}?join=${last}`); } catch (e) {} }
+      joinGame(last, savedMe().name);
+    }
+    else if (hosting && (!invited || invited === hosting)) { $('mode-host').checked = true; refreshHome(); openLobby(); }
     /* The host's page, closed and opened again with a game cut short: back to its lobby, where the game can be resumed. */
     else if (!back && liveLoad(mine) && !hostAlive() && (!invited || invited === mine)) { $('mode-host').checked = true; refreshHome(); openLobby(); }
     /* A phone that was in this game, closed and opened again: straight back in as the same player. */
