@@ -567,7 +567,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 103.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 104.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -733,17 +733,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=103"></script>
-<script src="songs.js?v=103"></script>
-<script src="artists.js?v=103"></script>
-<script src="genres.js?v=103"></script>
-<script src="scores.js?v=103"></script>
-<script src="tvthemes.js?v=103"></script>
-<script src="classical.js?v=103"></script>
-<script src="frames.js?v=103"></script>
-<script src="faces.js?v=103"></script>
-<script src="pop.js?v=103"></script>
-<script src="tags.js?v=103"></script>
+<script src="songs-old.js?v=104"></script>
+<script src="songs.js?v=104"></script>
+<script src="artists.js?v=104"></script>
+<script src="genres.js?v=104"></script>
+<script src="scores.js?v=104"></script>
+<script src="tvthemes.js?v=104"></script>
+<script src="classical.js?v=104"></script>
+<script src="frames.js?v=104"></script>
+<script src="faces.js?v=104"></script>
+<script src="pop.js?v=104"></script>
+<script src="tags.js?v=104"></script>
 <script>
 (() => {
   'use strict';
@@ -1829,7 +1829,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=103';
+      s.src = 'sync.js?v=104';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
@@ -2643,7 +2643,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (code.length !== 4) code = randomCode();
     try { localStorage.setItem('chartclips.code', code); sessionStorage.setItem('chartclips.hosting', code); } catch (e) {}
     /* Message numbers start from the clock, so phones still follow a host that reloaded. */
-    H = { code, players: new Map(), ph: 'lobby', seq: Math.floor(Date.now() / 100), got: new Map(), net: null, beat: 0, pingT: 0, go: 0, gp: 'q', goT: 0, asked: new Map(), rdy: new Set(), hold: null, holdT: 0, knock: new Map(), live: null };
+    H = { code, players: new Map(), ph: 'lobby', born: Date.now(), seq: Math.floor(Date.now() / 100), got: new Map(), net: null, beat: 0, pingT: 0, go: 0, gp: 'q', goT: 0, asked: new Map(), rdy: new Set(), hold: null, holdT: 0, knock: new Map(), live: null };
     /* A game this device was hosting, cut short: its players and scores come back. */
     H.live = liveLoad(code);
     if (H.live) {
@@ -3237,6 +3237,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const vs = !!(cur && cur.vs);
     if (cfg.guess === 'vs') st.vs = 1;
     st.ver = VER;
+    /* Which sitting of the host this is, and when this was said: a phone never goes back to an older word (playerMsg). */
+    st.e = H.born; st.ts = Date.now();
     /* In the lobby: who has won how many games tonight. */
     if (H.ph === 'lobby') { const w = winsAll(), wn = {}; for (const [pid, p] of H.players) { const k = +w[p.name.toLowerCase()] || 0; if (k) wn[pid] = k; } st.wn = wn; }
     /* A movie frame round: the still each phone shows. */
@@ -3300,7 +3302,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function joinGame(code, name) {
     const pid = savedMe().pid || Math.random().toString(36).slice(2, 10);
     try { localStorage.setItem('chartclips.me', JSON.stringify({ pid, name })); sessionStorage.setItem('chartclips.game', code); localStorage.setItem('chartclips.last', JSON.stringify({ code, at: Date.now() })); } catch (e) {}
-    P = { code, name, pid, seq: 0, st: null, in: false, seen: 0, t0: performance.now(), said: 0, kicked: 0, r: -1, tq: 0, deadline: 0, ans: null, score: 0, key: '', net: null, tick: 0,
+    P = { code, name, pid, seq: 0, e: 0, late: null, lateT: 0, lateAt: 0, st: null, in: false, seen: 0, t0: performance.now(), said: 0, kicked: 0, r: -1, tq: 0, deadline: 0, ans: null, score: 0, key: '', net: null, tick: 0,
       syn: [], off: null, pingAt: 0, goR: -1, goT: 0, goAt: 0, goTimer: 0, preOn: '', rdyR: -1, rdyAt: 0, ni: '' };
     P.net = openNet(code, 'player', playerMsg, playerSay);
     P.tick = setInterval(playerTick, 200);
@@ -3588,7 +3590,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function leaveGame() {
     if (!P) return;
     clearTimeout(pStop); pAudio.pause();
-    clearInterval(P.tick); clearInterval(P.lyTick); clearTimeout(P.goTimer); P.net.close(); P = null;
+    clearInterval(P.tick); clearInterval(P.lyTick); clearTimeout(P.goTimer); clearTimeout(P.lateT); P.net.close(); P = null;
     try { sessionStorage.removeItem('chartclips.game'); localStorage.removeItem('chartclips.last'); } catch (e) {}
     showView('home'); refreshHome();
   }
@@ -3596,7 +3598,32 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (!P || !st) return;
     if (st.k === 'o') { if (st.pid === P.pid && typeof st.t === 'number' && typeof st.h === 'number') plSync(st); return; }
     if (st.k !== 's' || !Array.isArray(st.ids)) return;
-    if (st.seq <= P.seq && st.seq > P.seq - 40) return;      /* a copy from another relay */
+    /* The same word comes by every relay, and a relay can run far behind the others. A phone
+       never goes back to an older word from the host it is listening to, however late it comes,
+       or to an earlier sitting of a host with this code while the newer one is still heard from. */
+    const e = +st.e || 0;
+    if (e && P.e) {
+      if (e === P.e) { if (st.seq <= P.seq) return; }
+      else if (e < P.e && performance.now() - P.seen < 8000) return;
+    } else if (st.seq <= P.seq && st.seq > P.seq - 40) return;      /* a host on an older page: a copy from another relay */
+    P.seq = st.seq; P.e = e; P.seen = performance.now();
+    /* Word that was already old when it got here (a connection that stalled and is catching up)
+       is very likely followed at once by newer word: it waits a moment for that, so the screen
+       does not run through everything that was missed. */
+    const age = st.ts && P.off != null ? Date.now() + P.off - st.ts : 0;
+    clearTimeout(P.lateT); P.lateT = 0;
+    if (age > 1500) {
+      if (!P.late) P.lateAt = performance.now();
+      if (performance.now() - P.lateAt < 1500) {
+        P.late = st;
+        P.lateT = setTimeout(() => { if (P && P.late === st) { P.late = null; playerTake(st); } }, 300);
+        return;
+      }
+    }
+    P.late = null;
+    playerTake(st);
+  }
+  function playerTake(st) {
     /* The host is on a newer version of the game: this phone loads it, and comes straight back in. */
     if (st.ver > VER) verSeen(st.ver, true);
     /* The host has taken back the start it named (its song stalled): wait for the next one. */
@@ -3604,7 +3631,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     /* This phone has already started the question that a late 'get ready' message announces. */
     if (st.ph === 'load' && st.go && P.goAt && P.goR === st.r && P.goT === st.go) plStarted(st);
     if (!['load', 'sing', 'q'].includes(st.ph)) { clearTimeout(P.goTimer); P.goR = -1; P.goAt = 0; }
-    P.seq = st.seq; P.st = st; P.seen = performance.now();
+    P.st = st;
     /* The host has paused: this phone's clock stops too, and goes on from where it was. */
     if (st.pz && !P.pzAt) P.pzAt = performance.now();
     else if (!st.pz && P.pzAt) { const d = performance.now() - P.pzAt; P.pzAt = 0; if (P.tq) P.tq += d; P.qAt += d; if (P.stopAt) P.stopAt += d; }
