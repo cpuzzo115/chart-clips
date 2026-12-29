@@ -188,7 +188,7 @@ button { cursor: pointer; }
 .frame.logo.veil { padding: 0; border-radius: 0; object-fit: fill; }
 #play.pic .disc { display: none; }
 #pl-frame { width: 100%; margin: 10px 0 4px; }
-#pl-frame.face { width: min(100%, calc(42vh * var(--r, 0.8))); margin: 10px auto 4px; }
+#pl-frame.face { width: min(100%, calc(38vh * var(--r, 0.8))); margin: 10px auto 4px; }
 .vinyl {
   position: absolute; inset: 7%;
   border-radius: 50%;
@@ -238,15 +238,16 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .options { display: grid; gap: 10px; width: 100%; }
 .opt {
   display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
-  width: 100%; min-height: 60px;
+  width: 100%; min-height: 72px;
   padding: 10px 16px;
   text-align: left;
   border-radius: 14px;
   border: 2px solid var(--line);
   background: var(--panel);
 }
-.opt b { font-weight: 600; font-size: 1.15rem; line-height: 1.25; }
-.opt span { color: var(--muted); font-size: .95rem; line-height: 1.3; }
+/* The answers are the text everyone has to read fastest, so they are the largest body text on the page. */
+.opt b { font-weight: 600; font-size: 1.4rem; line-height: 1.2; }
+.opt span { color: var(--muted); font-size: 1.05rem; line-height: 1.3; }
 .opt.right { border-color: var(--good); background: #153a33; }
 .opt.right b::after { content: "  ✓"; color: var(--good); }
 .opt.wrong { border-color: var(--bad); background: #43192c; }
@@ -259,7 +260,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .options.vs .opt img { width: min(100%, 140px); aspect-ratio: 1; border-radius: 10px; object-fit: cover; margin-bottom: 4px; }
 .opt.playing { border-color: var(--gold); }
 .opt.playing b::before { content: "\266A  "; color: var(--gold); }
-.opt em { font-style: normal; font-size: .95rem; line-height: 1.3; color: var(--gold); margin-top: 4px; }
+.opt em { font-style: normal; font-size: 1rem; line-height: 1.3; color: var(--gold); margin-top: 4px; }
 .feedback { text-align: center; font-family: var(--display); font-weight: 800; font-size: 1.2rem; line-height: 1.25; min-height: 1.25em; margin: 0 0 12px; text-wrap: balance; }
 .timer { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .timer-bar { flex: 1; height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
@@ -337,9 +338,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   #play.host .answer .artist { font-size: clamp(1.1rem, 2.8vh, 2rem); }
   #play.host .answer .meta { font-size: clamp(.95rem, 2.1vh, 1.3rem); margin-top: 0; }
   #play.host .options { grid-template-columns: 1fr 1fr; gap: 1.4vh; }
-  #play.host .opt { min-height: clamp(56px, 8.5vh, 120px); padding: 1vh 2.2vh; justify-content: center; }
-  #play.host .opt b { font-size: clamp(1.15rem, 3.1vh, 2.2rem); }
-  #play.host .opt span { font-size: clamp(.95rem, 2.2vh, 1.5rem); }
+  #play.host .opt { min-height: clamp(64px, 10vh, 140px); padding: 1vh 2.2vh; justify-content: center; }
+  #play.host .opt b { font-size: clamp(1.4rem, 4vh, 2.9rem); }
+  #play.host .opt span { font-size: clamp(1.05rem, 2.6vh, 1.8rem); }
   #play.host .feedback { font-size: clamp(1.1rem, 2.8vh, 2rem); margin-bottom: 1vh; }
   #play.host .timer { margin-bottom: 1vh; }
   #play.host .timer-bar { height: clamp(10px, 1.4vh, 18px); }
@@ -369,7 +370,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 #pl .big { font-size: clamp(2rem, 9vw, 3.2rem); text-wrap: balance; }
 #pl .big.good { color: var(--good); }
 #pl .big.bad { color: var(--bad); }
-#pl .opt { min-height: 68px; }
+#pl .opt { min-height: 76px; }
 /* Finish the lyric: a line with its last words left out, and a box to type them in. */
 .lyric { width: 100%; text-align: center; margin: 0 0 12px; }
 .lyric-song { margin: 0 0 10px; color: var(--muted); font-size: 1rem; }
@@ -566,7 +567,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 93.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 94.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -732,17 +733,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=93"></script>
-<script src="songs.js?v=93"></script>
-<script src="artists.js?v=93"></script>
-<script src="genres.js?v=93"></script>
-<script src="scores.js?v=93"></script>
-<script src="tvthemes.js?v=93"></script>
-<script src="classical.js?v=93"></script>
-<script src="frames.js?v=93"></script>
-<script src="faces.js?v=93"></script>
-<script src="pop.js?v=93"></script>
-<script src="tags.js?v=93"></script>
+<script src="songs-old.js?v=94"></script>
+<script src="songs.js?v=94"></script>
+<script src="artists.js?v=94"></script>
+<script src="genres.js?v=94"></script>
+<script src="scores.js?v=94"></script>
+<script src="tvthemes.js?v=94"></script>
+<script src="classical.js?v=94"></script>
+<script src="frames.js?v=94"></script>
+<script src="faces.js?v=94"></script>
+<script src="pop.js?v=94"></script>
+<script src="tags.js?v=94"></script>
 <script>
 (() => {
   'use strict';
@@ -1828,7 +1829,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=93';
+      s.src = 'sync.js?v=94';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
