@@ -184,6 +184,7 @@ button { cursor: pointer; }
 .frame.crop { object-fit: cover; }
 .frame.face { aspect-ratio: var(--r, 0.8); width: min(100%, calc(46vh * var(--r, 0.8))); margin-left: auto; margin-right: auto; }
 /* A brand's logo sits on white, with room around it, whatever its own background. */
+.frame.face.globe { width: min(100%, 54vh); }
 .frame.logo { background: #fff; padding: 4%; box-sizing: border-box; object-fit: contain; }
 /* A name logo with its name blacked out: the box is exactly the picture, so the cut-outs sit where they were measured. */
 .frame.logo.veil { padding: 0; border-radius: 0; object-fit: fill; }
@@ -573,7 +574,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. Country outlines are drawn from Natural Earth's public-domain map data. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 112.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. Country outlines are drawn from Natural Earth's public-domain map data, and the Earth from space is NASA's Blue Marble. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 113.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -739,18 +740,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=112"></script>
-<script src="songs.js?v=112"></script>
-<script src="artists.js?v=112"></script>
-<script src="genres.js?v=112"></script>
-<script src="scores.js?v=112"></script>
-<script src="tvthemes.js?v=112"></script>
-<script src="classical.js?v=112"></script>
-<script src="frames.js?v=112"></script>
-<script src="faces.js?v=112"></script>
-<script src="shapes.js?v=112"></script>
-<script src="pop.js?v=112"></script>
-<script src="tags.js?v=112"></script>
+<script src="songs-old.js?v=113"></script>
+<script src="songs.js?v=113"></script>
+<script src="artists.js?v=113"></script>
+<script src="genres.js?v=113"></script>
+<script src="scores.js?v=113"></script>
+<script src="tvthemes.js?v=113"></script>
+<script src="classical.js?v=113"></script>
+<script src="frames.js?v=113"></script>
+<script src="faces.js?v=113"></script>
+<script src="shapes.js?v=113"></script>
+<script src="pop.js?v=113"></script>
+<script src="tags.js?v=113"></script>
 <script>
 (() => {
   'use strict';
@@ -883,7 +884,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const FRAMES = 'Movie frames';
   /* A shot that starts with a slash is a still from TMDB; any other is a still of a YouTube clip.
      Only the smaller YouTube stills carry black bars that want cropping. */
-  /* A picture this page draws itself goes by a short name, "shape:FRA" for a country's outline; that
+  /* A picture this page draws itself goes by a short name, "shape:FRA" for a country's outline, "globe:FRA" for the Earth with a point in that country; that
      name stands where a web address would, and is what the phones are sent. */
   const isMade = p => /^(shape|globe):/.test(p || '');
   const frameUrl = p => isMade(p) || /^https?:/.test(p) ? p : p[0] === '/' ? `https://image.tmdb.org/t/p/w1280${p}` : `https://i.ytimg.com/vi/${p}.jpg`;
@@ -903,8 +904,173 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     W = Math.round(W); H = Math.round(H);
     return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${Math.round((w - W) / 2)} ${Math.round((h - H) / 2)} ${W} ${H}"><path d="${r[14]}" fill="#ffc857" stroke="#ffc857" stroke-width="${r[15] || 3}" stroke-linejoin="round" fill-rule="evenodd"/></svg>`);
   }
+  /* The Earth from space with a point on it ("globe:FRA"): NASA's Blue Marble (earth.jpg) wrapped on a
+     ball and seen from straight above the point, half an Earth-width up, north at the top.
+     No borders are drawn. "globe:FRA!" is the same view with the country's outline laid over it, for the
+     answer. The point is on land, at the country's centre of mass or the land nearest to it. */
+  const GLOBE_D = 2, GLOBE_K = 0.93, GLOBE_PX = 1000, RAD = Math.PI / 180;
+  let earthImg = null, globeGl = null;
+  const globeMade = new Map();
+  function earthLoad() {
+    return earthImg || (earthImg = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { earthImg = null; no(new Error('earth')); }; im.src = 'earth.jpg?v=' + VER; }));
+  }
+  /* Three directions at a place: out toward the viewer, east, and north. */
+  function globeAxes(lat, lon) {
+    const a = lat * RAD, o = lon * RAD;
+    return { f: [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)], e: [-Math.sin(o), Math.cos(o), 0], n: [-Math.sin(a) * Math.cos(o), -Math.sin(a) * Math.sin(o), Math.cos(a)] };
+  }
+  const GLOBE_FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v; uniform sampler2D T; uniform vec3 F, E, N; uniform float D, K;
+void main() {
+  vec2 q = v / K;
+  float t = 1.0 / sqrt(D * D - 1.0), r = length(q);
+  vec3 dir = normalize(vec3(q * t, -1.0));
+  float b = D * dir.z, disc = b * b - (D * D - 1.0);
+  vec3 col = vec3(0.30, 0.52, 1.0) * 0.55 * exp(-max(r - 1.0, 0.0) * 34.0);
+  if (disc > 0.0) {
+    vec3 p = vec3(0.0, 0.0, D) + (-b - sqrt(disc)) * dir;
+    vec3 w = p.x * E + p.y * N + p.z * F;
+    float lat = asin(clamp(w.z, -1.0, 1.0)), lon = atan(w.y, w.x);
+    vec3 c = texture2D(T, vec2(lon / 6.28318531 + 0.5, 0.5 - lat / 3.14159265)).rgb;
+    float face = clamp(dot(p, -dir), 0.0, 1.0);
+    c *= 0.62 + 0.38 * sqrt(face);
+    col = mix(c, vec3(0.50, 0.70, 1.0), 0.55 * pow(1.0 - face, 3.0));
+  }
+  gl_FragColor = vec4(col, 1.0);
+}`;
+  /* The ball itself, painted by the graphics chip. Returns nothing where that is not to be had. */
+  function globeGlPaint(im, ax, size) {
+    try {
+      if (!globeGl || globeGl.gl.isContextLost()) {
+        globeGl = null;
+        const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
+        if (!gl || gl.getParameter(gl.MAX_TEXTURE_SIZE) < Math.max(im.naturalWidth, im.naturalHeight)) return null;
+        const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader'); return s; };
+        const pr = gl.createProgram();
+        gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 v; void main() { v = p; gl_Position = vec4(p, 0.0, 1.0); }'));
+        gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, GLOBE_FRAG));
+        gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link');
+        gl.useProgram(pr);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const at = gl.getAttribLocation(pr, 'p');
+        gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+        for (const [k, val] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
+        if (gl.getError()) return null;
+        globeGl = { cv, gl, pr };
+      }
+      const { cv, gl, pr } = globeGl;
+      if (cv.width !== size) cv.width = cv.height = size;
+      gl.viewport(0, 0, size, size);
+      gl.uniform3fv(gl.getUniformLocation(pr, 'F'), ax.f); gl.uniform3fv(gl.getUniformLocation(pr, 'E'), ax.e); gl.uniform3fv(gl.getUniformLocation(pr, 'N'), ax.n);
+      gl.uniform1f(gl.getUniformLocation(pr, 'D'), GLOBE_D); gl.uniform1f(gl.getUniformLocation(pr, 'K'), GLOBE_K);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return gl.getError() ? null : cv;
+    } catch (e) { globeGl = null; return null; }
+  }
+  /* The same ball worked out dot by dot, smaller, for a device with no graphics chip to ask. */
+  function globe2dPaint(im, ax, size) {
+    const tw = 2048, th = 1024, tc = document.createElement('canvas');
+    tc.width = tw; tc.height = th;
+    const tx = tc.getContext('2d'); tx.drawImage(im, 0, 0, tw, th);
+    const T = tx.getImageData(0, 0, tw, th).data;
+    const cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const cx = cv.getContext('2d'), out = cx.createImageData(size, size), O = out.data;
+    const D = GLOBE_D, t = 1 / Math.sqrt(D * D - 1), c = D * D - 1, f = ax.f, e = ax.e, n = ax.n;
+    for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i += 4) {
+      const qx = ((x + 0.5) / size * 2 - 1) / GLOBE_K, qy = (1 - (y + 0.5) / size * 2) / GLOBE_K;
+      const l = Math.hypot(qx * t, qy * t, 1), dx = qx * t / l, dy = qy * t / l, dz = -1 / l;
+      const b = D * dz, disc = b * b - c;
+      O[i + 3] = 255;
+      if (disc <= 0) { const g = 0.55 * Math.exp(-Math.max(Math.hypot(qx, qy) - 1, 0) * 34); O[i] = 77 * g; O[i + 1] = 133 * g; O[i + 2] = 255 * g; continue; }
+      const s = -b - Math.sqrt(disc), px = s * dx, py = s * dy, pz = D + s * dz;
+      const wx = px * e[0] + py * n[0] + pz * f[0], wy = px * e[1] + py * n[1] + pz * f[1], wz = px * e[2] + py * n[2] + pz * f[2];
+      const lat = Math.asin(Math.max(-1, Math.min(1, wz))), lon = Math.atan2(wy, wx);
+      const u = Math.min(tw - 1, Math.floor((lon / (2 * Math.PI) + 0.5) * tw)), w = Math.min(th - 1, Math.floor((0.5 - lat / Math.PI) * th)), k = (w * tw + u) * 4;
+      const face = Math.max(0, Math.min(1, -(px * dx + py * dy + pz * dz))), lit = 0.62 + 0.38 * Math.sqrt(face), haze = 0.55 * (1 - face) ** 3;
+      O[i] = T[k] * lit * (1 - haze) + 128 * haze; O[i + 1] = T[k + 1] * lit * (1 - haze) + 178 * haze; O[i + 2] = T[k + 2] * lit * (1 - haze) + 255 * haze;
+    }
+    cx.putImageData(out, 0, 0);
+    return cv;
+  }
+  /* Back from an outline's own flat map to a place on the Earth. */
+  function shapePlace(r, px, py) {
+    const x = r[10] + px / r[9], y = r[11] - py / r[9], d = Math.hypot(x, y), a = r[7] * RAD;
+    if (d < 1e-12) return [r[7], r[8]];
+    const c = 2 * Math.asin(Math.min(1, d / 2));
+    return [Math.asin(Math.max(-1, Math.min(1, Math.cos(c) * Math.sin(a) + y * Math.sin(c) * Math.cos(a) / d))) / RAD, r[8] + Math.atan2(x * Math.sin(c), d * Math.cos(a) * Math.cos(c) - y * Math.sin(a) * Math.sin(c)) / RAD];
+  }
+  function globeSrc(key) {
+    if (globeMade.has(key)) return Promise.resolve(globeMade.get(key));
+    const answer = key.endsWith('!'), r = SHAPES.get(answer ? key.slice(0, -1) : key);
+    if (!r) return Promise.reject(new Error('no such country'));
+    return earthLoad().then(im => {
+      const ax = globeAxes(r[5], r[6]), S = GLOBE_PX, t = 1 / Math.sqrt(GLOBE_D * GLOBE_D - 1);
+      const ball = globeGlPaint(im, ax, S * 2) || globe2dPaint(im, ax, 800);
+      const cv = document.createElement('canvas'); cv.width = cv.height = S;
+      const c = cv.getContext('2d');
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      c.drawImage(ball, 0, 0, S, S);
+      /* Where a place falls in the picture; nothing if it is round the back. */
+      const at = (lat, lon) => {
+        const a = lat * RAD, o = lon * RAD, w = [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)];
+        const dot = u => w[0] * u[0] + w[1] * u[1] + w[2] * u[2], z = dot(ax.f);
+        if (z <= 1 / GLOBE_D) return null;
+        return [(dot(ax.e) / (GLOBE_D - z) / t * GLOBE_K + 1) / 2 * S, (1 - dot(ax.n) / (GLOBE_D - z) / t * GLOBE_K) / 2 * S];
+      };
+      if (answer) {
+        const path = new Path2D(), tok = r[14].match(/[Mlz]|-?\d+/g) || [];
+        let x = 0, y = 0, rel = false, pen = false;
+        for (let i = 0; i < tok.length;) {
+          if (tok[i] === 'M') { rel = false; pen = false; i++; continue; }
+          if (tok[i] === 'l') { rel = true; i++; continue; }
+          if (tok[i] === 'z') { path.closePath(); pen = false; i++; continue; }
+          const nx = +tok[i], ny = +tok[i + 1]; i += 2;
+          if (rel) { x += nx; y += ny; } else { x = nx; y = ny; }
+          const p = at(...shapePlace(r, x, y));
+          if (!p) continue;
+          if (pen) path.lineTo(p[0], p[1]); else { path.moveTo(p[0], p[1]); pen = true; }
+        }
+        c.lineJoin = 'round';
+        c.fillStyle = 'rgba(255, 200, 87, 0.22)'; c.fill(path, 'evenodd');
+        c.lineWidth = 5; c.strokeStyle = 'rgba(0, 0, 0, 0.55)'; c.stroke(path);
+        c.lineWidth = 2.5; c.strokeStyle = '#ffc857'; c.stroke(path);
+      }
+      const m = at(r[5], r[6]) || [S / 2, S / 2];
+      if (!answer) {
+        /* Four ticks point at the dot, so it is found at a glance without anything lying over the land beside it. */
+        for (const [ux, uy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          for (const [wd, col] of [[7, 'rgba(0, 0, 0, 0.6)'], [3.5, '#fff']]) { c.beginPath(); c.moveTo(m[0] + ux * 24, m[1] + uy * 24); c.lineTo(m[0] + ux * 52, m[1] + uy * 52); c.lineWidth = wd; c.strokeStyle = col; c.lineCap = 'round'; c.stroke(); }
+        }
+      }
+      c.beginPath(); c.arc(m[0], m[1], 9, 0, 2 * Math.PI); c.fillStyle = '#ff2b2b'; c.fill(); c.lineWidth = 3.5; c.strokeStyle = '#fff'; c.stroke();
+      const src = cv.toDataURL('image/jpeg', 0.9);
+      if (globeMade.size >= 8) globeMade.delete(globeMade.keys().next().value);
+      globeMade.set(key, src);
+      return src;
+    });
+  }
   /* Puts a picture in its place on the page: one of the page's own drawings, or one from the web. */
-  function setPic(el, url) { el.src = isMade(url) ? shapeSrc(url.slice(6)) : url; }
+  function setPic(el, url) {
+    el.dataset.want = url;
+    if (!isMade(url)) { el.src = url; return; }
+    if (url.startsWith('shape:')) { el.src = shapeSrc(url.slice(6)); return; }
+    globeSrc(url.slice(6)).then(src => {
+      if (el.dataset.want === url) el.src = src;
+      /* The answer's view is drawn now, to be there the moment it is wanted. */
+      if (!url.endsWith('!')) setTimeout(() => globeSrc(url.slice(6) + '!').catch(() => {}), 250);
+    }, () => { if (el.dataset.want === url && el.onerror) el.onerror(); });
+  }
+  /* Gets a picture ready before its turn. */
+  function prePic(url) { if (!isMade(url)) new Image().src = url; else if (url.startsWith('globe:')) globeSrc(url.slice(6)).catch(() => {}); }
   for (const a of window.FRAME_FILMS || []) {
     const s = { genre: FRAMES, frame: true, place: a[0], r: 1, t: a[1], a: a[2], id: 0, pv: '', art: '', y: a[3] || 0, pics: a[4] || [], hard: a[5] || [] };
     /* Two films of one name are told apart by the year the later one carries: "Superman (2025)". */
@@ -935,9 +1101,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   /* Brands are named from the logo; "Where in the world" shows a photo of a place and asks for its country. */
   const BRANDS = 'Brands', LUX = 'Designer and luxury brands', WORLD = 'Where in the world';
   /* "Country outlines" shows a country's shape, drawn by this page, and asks for its name. */
-  const OUTLINE = 'Country outlines', isWorld = g => g === WORLD || g === OUTLINE;
-  const FACE_SETS = [FACES, ...FACE_MENU, PAINTS, LANDS, BRANDS, LUX, WORLD, OUTLINE];
-  const FACE_WHAT = { [FACES]: 'everyone, mixed', Celebrities: 'celebrities', [WOMEN]: 'female celebrities', 'Historical figures': 'historical figures', Athletes: 'athletes', 'US presidents': 'US presidents', [PAINTS]: 'paintings', [LANDS]: 'landmarks', [BRANDS]: 'brand logos', [LUX]: 'designer and luxury logos', [WORLD]: 'countries', [OUTLINE]: 'countries' };
+  /* "Countries from space" shows the Earth from space with a point on land, no borders, and asks whose land it is. */
+  const OUTLINE = 'Country outlines', GLOBE = 'Countries from space', isWorld = g => g === WORLD || g === OUTLINE || g === GLOBE;
+  const FACE_SETS = [FACES, ...FACE_MENU, PAINTS, LANDS, BRANDS, LUX, WORLD, OUTLINE, GLOBE];
+  const FACE_WHAT = { [FACES]: 'everyone, mixed', Celebrities: 'celebrities', [WOMEN]: 'female celebrities', 'Historical figures': 'historical figures', Athletes: 'athletes', 'US presidents': 'US presidents', [PAINTS]: 'paintings', [LANDS]: 'landmarks', [BRANDS]: 'brand logos', [LUX]: 'designer and luxury logos', [WORLD]: 'countries', [OUTLINE]: 'countries', [GLOBE]: 'countries' };
   const BRAND_LEVEL = { 1: 'the best-known brands', 2: 'leans toward well-known brands', 3: 'every brand equally likely', 4: 'leans toward lesser-known brands', 5: 'the least-known brands' };
   const WORLD_LEVEL = { 1: 'the countries people know best', 2: 'leans toward well-known countries', 3: 'every country equally likely', 4: 'leans toward lesser-known countries', 5: 'the least-known countries' };
   const LAND_LEVEL = { 1: 'the best-known landmarks', 2: 'leans toward well-known landmarks', 3: 'every landmark equally likely', 4: 'leans toward lesser-known landmarks', 5: 'the least-known landmarks' };
@@ -958,6 +1125,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (kinds.includes('celeb') && a[4] === 'f') GSONGS.push(mk(WOMEN));
   }
   for (const r of window.SHAPE_ROWS || []) if (r[15] !== 0) GSONGS.push({ genre: OUTLINE, frame: true, face: 'country', geo: 'shape', kind: 'country', place: 0, r: 1, t: r[1], a: r[2], id: 0, pv: '', art: '', y: 0, born: 0, sex: '', fame: r[3] || 100, pics: [], hard: ['shape:' + r[0]], alts: r[4] || [], file: '', k: 'shape|' + norm(r[1]) });
+  /* Five landlocked countries are smaller than the dot itself, so a point in one cannot be told from a point
+     in the country around it; they are not asked on the globe. */
+  const GLOBE_SKIP = new Set(['VAT', 'MCO', 'SMR', 'LIE', 'AND']);
+  for (const r of window.SHAPE_ROWS || []) if (!GLOBE_SKIP.has(r[0])) GSONGS.push({ genre: GLOBE, frame: true, face: 'country', geo: 'globe', ll: [r[5], r[6]], kind: 'country', place: 0, r: 1, t: r[1], a: r[2], id: 0, pv: '', art: '', y: 0, born: 0, sex: '', fame: r[3] || 100, pics: [], hard: ['globe:' + r[0]], alts: r[4] || [], file: '', k: 'globe|' + norm(r[1]) });
   /* An athlete's sport, read from the one-line description. */
   const SPORTS = [['gridiron', /american football|quarterback/], ['soccer', /foot|soccer/], ['basketball', /basketball/], ['baseball', /baseball/], ['hockey', /hockey/], ['tennis', /tennis/], ['golf', /golf/], ['fight', /box|martial/], ['racing', /racing|racecar|formula/]];
   const sportOf = d => { const t = String(d).toLowerCase(); for (const [k, re] of SPORTS) if (re.test(t)) return k; return ''; };
@@ -1086,6 +1257,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       if (wd.length >= 8) pg.append(new Option(`${WORLD}, ${new Set(wd.map(x => x.t)).size} countries`, 'genre:' + WORLD));
       const ol = genreSongs(OUTLINE);
       if (ol.length >= 8) pg.append(new Option(`${OUTLINE}, ${ol.length} countries`, 'genre:' + OUTLINE));
+      const gl = genreSongs(GLOBE);
+      if (gl.length >= 8) pg.append(new Option(`${GLOBE}, ${gl.length} countries (harder)`, 'genre:' + GLOBE));
     }
     const bd = genreSongs(BRANDS), lx = genreSongs(LUX);
     if (bd.length >= 8) {
@@ -1308,7 +1481,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       + (c.level >= 3 ? ' It works best with songs everyone knows: turn Difficulty down to 1 or 2 for the big hits.' : '');
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? (genreOf(c.src) === WORLD ? 'photos' : genreOf(c.src) === OUTLINE ? 'outlines' : 'pictures') : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
+      ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? (genreOf(c.src) === WORLD ? 'photos' : genreOf(c.src) === OUTLINE ? 'outlines' : genreOf(c.src) === GLOBE ? 'views from space' : 'pictures') : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0 || (vsOn && n < 2);
   }
@@ -1394,6 +1567,14 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const seen = new Set([norm(song.t)]), all = [];
       for (const x of genreSongs(song.genre)) { if (x.face !== song.face || seen.has(norm(x.t))) continue; seen.add(norm(x.t)); all.push(x); }
       const same = all.filter(x => x.sex === song.sex), base = same.length >= 3 ? same : all;
+      /* A point on the globe is told from its neighbours: the wrong answers are three of the ten countries nearest
+         to it, leaving out any whose own point is within a degree, too close to tell apart at this size. */
+      if (song.geo === 'globe') {
+        const dir = x => { const a = x.ll[0] * RAD, o = x.ll[1] * RAD; return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]; };
+        const me = dir(song), far = x => { const d = dir(x); return -(me[0] * d[0] + me[1] * d[1] + me[2] * d[2]); };
+        const nb = all.map(x => [far(x), x]).filter(p => p[0] > -0.99985).sort((p, q) => p[0] - q[0]).slice(0, 10).map(p => p[1]);
+        return shuffle([song, ...shuffle(nb, rng).slice(0, 3)], rng);
+      }
       const span = song.born < 1900 ? 120 : 20;
       /* An athlete goes among others of the same sport, where there are enough of them. */
       const sport = song.kind === 'athlete' ? sportOf(song.a) : '', mates = sport ? base.filter(x => x.kind === 'athlete' && sportOf(x.a) === sport) : [];
@@ -1889,7 +2070,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=112';
+      s.src = 'sync.js?v=113';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
@@ -2520,12 +2701,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       }
       /* The next film's still is fetched now, so it is ready when its turn comes. */
       const nx = rounds[idx + 1];
-      if (nx && nx.song.frame && framePick(nx) && !isMade(nx.pic)) new Image().src = frameUrl(nx.pic);
+      if (nx && nx.song.frame && framePick(nx)) prePic(frameUrl(nx.pic));
       };
       /* In a lobby game the picture is ready here; it comes up on every screen at the same moment. */
       if (cfg.mode === 'host') hostCue(round, () => { $('options').style.visibility = ''; start(); }); else start();
     };
-    const show = () => { img.classList.toggle('crop', frameCrop(round.pic)); img.classList.toggle('face', !!round.song.face); img.classList.toggle('logo', round.song.face === 'brand'); veil(img, frameUrl(round.pic), true); setPic(img, frameUrl(round.pic)); };
+    const show = () => { img.classList.toggle('crop', frameCrop(round.pic)); img.classList.toggle('face', !!round.song.face); img.classList.toggle('logo', round.song.face === 'brand'); img.classList.toggle('globe', round.song.geo === 'globe'); veil(img, frameUrl(round.pic), true); setPic(img, frameUrl(round.pic)); };
     if (framePick(round)) show(); else fail();
   }
 
@@ -3744,7 +3925,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.sc && typeof st.sc[P.pid] === 'number') P.score = st.sc[P.pid];
     /* What comes next is fetched now, to be ready when its turn comes. */
     if (st.nv && st.snd && !P.mute) clipGet(st.nv);
-    if (st.ni && P.ni !== st.ni) { P.ni = st.ni; if (!isMade(st.ni)) new Image().src = st.ni; }
+    if (st.ni && P.ni !== st.ni) { P.ni = st.ni; prePic(st.ni); }
     /* Between songs and between games nothing is answered yet, so an answer from the game before cannot be sent again. */
     if (st.ph === 'load' || st.ph === 'lobby' || st.ph === 'end') { P.r = -1; P.ans = null; P.stopR = -1; P.cutR = -1; }
     if (st.at != null) P.atAt = performance.now();
@@ -3752,11 +3933,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.img && P.img !== st.img) {
       const url = st.img, el = $('pl-frame');
       P.img = url; P.imgOk = '';
-      el.onload = () => { if (!P || P.img !== url || el.naturalWidth < 200) return; fitPic(el); P.imgOk = url; plReady(); playerClock(); renderPlayer(); };
+      el.onload = () => { if (!P || P.img !== url || el.naturalWidth < 200) return; fitPic(el); if (P.imgOk === url) return; P.imgOk = url; plReady(); playerClock(); renderPlayer(); };
       el.classList.toggle('crop', frameCrop(url));
       el.classList.toggle('face', !!st.fc);
       el.classList.toggle('logo', st.fc === 4);
       veil(el, url, true);
+      P.shown = url;
       setPic(el, url);
     }
     if (!P.in && st.ph !== 'closed') playerSay();
@@ -3856,6 +4038,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (pf.hidden === picOn) pf.hidden = !picOn;
     /* The blacked-out name of a logo comes back with the answer. */
     if (st && st.img && P.img === st.img && pf.classList.contains('veil')) veil(pf, st.img, st.ph !== 'rv');
+    /* With the answer, a globe shows the country's outline round its point. */
+    if (st && st.img && P.img === st.img && st.img.startsWith('globe:') && st.ph === 'rv' && P.shown !== st.img + '!') { P.shown = st.img + '!'; setPic(pf, P.shown); }
     $('pl-round-title').textContent = st && st.fc ? 'This picture' : pic ? 'This film' : 'This song';
     $('pl-score').textContent = st && st.ph !== 'lobby' && st.ph !== 'closed' && !st.vs ? `${fmt(P.score)} pts` : '';
     box.classList.toggle('vs', !!(st && st.vs));
@@ -3924,7 +4108,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     } else if (st.pz && ['load', 'sing', 'q'].includes(st.ph)) {
       big.textContent = 'Paused'; sub.textContent = 'The host has paused the game.';
     } else if (st.ph === 'load') {
-      big.textContent = 'Get ready'; sub.textContent = pic ? 'A picture from a film is coming.' : 'The song plays on the host\u2019s screen.';
+      big.textContent = 'Get ready'; sub.textContent = pic ? (st.fc ? 'A picture is coming.' : 'A picture from a film is coming.') : 'The song plays on the host\u2019s screen.';
     } else if (st.vs && st.ph === 'sing') {
       big.textContent = st.vp ? 'Now this one' : 'First, this one';
       sub.textContent = 'Listen to both, then vote for the one you like more.';
@@ -4018,6 +4202,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function showAnswer() {
     const s = cur.song;
     if (s.frame && cur.pic) veil($('frame'), frameUrl(cur.pic), false);
+    if (s.geo === 'globe' && cur.pic) setPic($('frame'), cur.pic + '!');
     $('ans-title').textContent = s.t;
     $('ans-artist').textContent = s.face ? s.a : s.frame ? `Directed by ${s.a}` : s.score && s.cue ? `\u201c${s.cue}\u201d \u00b7 ${s.a}` : s.a;
     const meta = $('ans-meta');
@@ -4031,7 +4216,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         a.href = 'https://commons.wikimedia.org/wiki/File:' + (shown ? shown[1] : encodeURIComponent(s.file.replace(/ /g, '_'))); a.target = '_blank'; a.rel = 'noopener';
         a.textContent = 'Picture: Wikimedia Commons';
         meta.append(a);
-      } else meta.textContent = s.geo ? 'Shape: Natural Earth' : 'Picture: TMDB';
+      } else meta.textContent = s.geo === 'globe' ? 'Earth: NASA Blue Marble' : s.geo ? 'Shape: Natural Earth' : 'Picture: TMDB';
     }
     if (s.id) {
       meta.append(' \u00b7 ');
@@ -4140,7 +4325,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     const quiz = cfg.mode === 'quiz', host = cfg.mode === 'host' && !!H;
     /* What one round is called on the end screen. */
-    const one = genreOf(cfg.src) === PAINTS ? 'painting' : genreOf(cfg.src) === LANDS ? 'landmark' : genreOf(cfg.src) === WORLD ? 'place' : genreOf(cfg.src) === OUTLINE ? 'outline' : [BRANDS, LUX].includes(genreOf(cfg.src)) ? 'logo' : isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : isTv(cfg.src) ? 'theme' : 'song';
+    const one = genreOf(cfg.src) === PAINTS ? 'painting' : genreOf(cfg.src) === LANDS ? 'landmark' : genreOf(cfg.src) === WORLD ? 'place' : genreOf(cfg.src) === OUTLINE ? 'outline' : genreOf(cfg.src) === GLOBE ? 'view' : [BRANDS, LUX].includes(genreOf(cfg.src)) ? 'logo' : isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : isTv(cfg.src) ? 'theme' : 'song';
     $('again').textContent = host ? 'Play again' : 'Play another set';
     $('home-btn').textContent = host ? 'Close lobby' : 'Change settings';
     $('end').classList.toggle('tv', host);
