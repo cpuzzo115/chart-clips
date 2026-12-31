@@ -119,8 +119,9 @@ button { cursor: pointer; }
 .pts-head { font-size: .95rem; color: var(--muted); }
 .pts-head b { color: var(--gold); font-weight: 600; }
 .pts-row { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) 2.6em minmax(0, 1fr) 4.2em; align-items: center; gap: 8px; font-size: 1rem; }
-.pts-row input { width: 100%; min-width: 0; padding: 10px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel); color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
-.pts-row input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.pts-one { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em auto; align-items: center; gap: 8px; font-size: 1rem; }
+.pts-row input, .pts-one input { width: 100%; min-width: 0; padding: 10px 10px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--panel); color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.pts-row input:focus-visible, .pts-one input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .pts-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
 .pts-btns { display: flex; gap: 8px; margin-left: auto; }
 .pts-foot span { font-size: .95rem; color: var(--muted); }
@@ -321,6 +322,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 .board li i { font-style: normal; font-weight: 600; color: var(--gold); }
 .board li.me { border-color: var(--gold); }
 .board li.zero { opacity: .6; }
+.board li em { font-style: normal; font-weight: 600; color: var(--gold); }
 .opt.picked { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; opacity: 1; }
 .board-title { margin: 10px 0 6px; text-align: center; font-size: .9rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 
@@ -554,6 +556,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         <div class="pts-row"><span>Then to</span><input type="number" id="pt-p2" min="0" max="1000000" step="50" inputmode="numeric" aria-label="Lowest points"><span>at</span><input type="number" id="pt-t2" min="0" max="600" step="0.05" inputmode="decimal" aria-label="Seconds when the lowest points are reached"><span>seconds</span></div>
         <div class="pts-foot"><span id="pts-note"></span><div class="pts-btns"><button class="btn small" type="button" id="pts-all">Use in every mode</button><button class="btn small" type="button" id="pts-reset">Reset</button></div></div>
       </div>
+      <div class="pts wide" data-for="host" data-not="vs" role="group" aria-label="Bonus">
+        <div class="pts-one"><label for="pt-lone">Bonus when only one player gets it right</label><input type="number" id="pt-lone" min="0" max="1000000" step="50" inputmode="numeric" value="500"><span>points</span></div>
+        <span class="pts-head">Added on top of their points for speed, in every mode. 0 turns it off.</span>
+      </div>
       <label class="check wide" data-for="party"><input type="checkbox" id="auto"><span>Play the next song automatically after each answer</span></label>
       <label class="check wide" data-for="quiz host" data-not="lyric vs"><input type="checkbox" id="artist"><span>Show the artist next to each answer choice</span></label>
       <label class="check wide" data-for="host"><input type="checkbox" id="phones" checked><span>Play the song on players' phones too (turn off if everyone can hear this screen)</span></label>
@@ -567,7 +573,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 104.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 105.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -733,17 +739,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=104"></script>
-<script src="songs.js?v=104"></script>
-<script src="artists.js?v=104"></script>
-<script src="genres.js?v=104"></script>
-<script src="scores.js?v=104"></script>
-<script src="tvthemes.js?v=104"></script>
-<script src="classical.js?v=104"></script>
-<script src="frames.js?v=104"></script>
-<script src="faces.js?v=104"></script>
-<script src="pop.js?v=104"></script>
-<script src="tags.js?v=104"></script>
+<script src="songs-old.js?v=105"></script>
+<script src="songs.js?v=105"></script>
+<script src="artists.js?v=105"></script>
+<script src="genres.js?v=105"></script>
+<script src="scores.js?v=105"></script>
+<script src="tvthemes.js?v=105"></script>
+<script src="classical.js?v=105"></script>
+<script src="frames.js?v=105"></script>
+<script src="faces.js?v=105"></script>
+<script src="pop.js?v=105"></script>
+<script src="tags.js?v=105"></script>
 <script>
 (() => {
   'use strict';
@@ -1077,6 +1083,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       GUESS[kindOf(o.src || 'charts')] = o.guess;
       o.gk = { movie: GUESS.movie, song: GUESS.song, classical: GUESS.classical };
       o.pts = PTS;
+      o.lone = loneVal();
       localStorage.setItem('chartclips.settings', JSON.stringify(o));
     } catch (e) { /* storage may be unavailable; the game works without it */ }
   }
@@ -1111,6 +1118,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const saved = o.pts && (o.pts[k] || o.pts[ptsDef(k) === SPEED_DEF.typed ? 'typed' : 'pick']);
       if (Array.isArray(saved)) PTS[k] = cleanCurve(saved, ptsDef(k));
     }
+    if (o.lone != null) { $('pt-lone').value = o.lone; $('pt-lone').value = loneVal(); }
     /* Settings saved before a film's name could be typed in open on that, once. */
     if (!o.gk && isMovie($('src').value)) $('guess').value = 'lyric';
   }
@@ -1134,6 +1142,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const PTS = {};
   for (const k of PTS_MODES) PTS[k] = ptsDef(k).map(x => x.slice());
   let ptsShown = '';
+  /* The bonus for being the only player to get a song: one figure for every mode, 0 for none. */
+  const loneVal = () => { const n = parseFloat($('pt-lone').value); return Number.isFinite(n) ? Math.min(1000000, Math.max(0, Math.round(n))) : 0; };
   function cleanCurve(c, def) {
     const num = (v, d, hi) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(0, n)) : d; };
     const out = def.map((d, i) => [Math.round(num(c && c[i] && c[i][0], d[0], 600) * 100) / 100, Math.round(num(c && c[i] && c[i][1], d[1], 1000000))]);
@@ -1176,7 +1186,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       mode: mode(), from, to, top: +$('top').value, clip: +$('clip').value,
       rounds: r === 'all' ? 'all' : +r, delay: +$('delay').value, limit: +$('limit').value, auto: $('auto').checked,
       artist: guess === 'vs' || ($('artist').checked && !isFace(src)), phones: $('phones').checked, next: +$('next').value, level: +$('level').value || 3, code: '',
-      speed: (PTS[ptsMode(src, guess)] || SPEED_DEF.pick).map(x => x.slice())
+      speed: (PTS[ptsMode(src, guess)] || SPEED_DEF.pick).map(x => x.slice()), lone: loneVal()
     };
   }
   function poolFor(c) {
@@ -1829,7 +1839,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=104';
+      s.src = 'sync.js?v=105';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
@@ -3016,7 +3026,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function paintBoards(pre, round, top, me) {
     const rb = $(pre + 'round'), ob = $(pre + 'board');
     rb.textContent = ''; ob.textContent = '';
-    for (const [name, pts, said] of round) {
+    for (const [name, pts, said, bonus] of round) {
       const li = document.createElement('li');
       const b = document.createElement('b'); b.textContent = name;
       const i = document.createElement('i'); i.textContent = pts > 0 ? '+' + fmt(pts) : '0';
@@ -3025,13 +3035,15 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       li.append(`${1 + round.filter(x => x[1] > pts).length}.`, b);
       /* In a lyric game, what each player typed. */
       if (said) { const q = document.createElement('q'); q.textContent = said; li.append(q); }
+      /* The only one to get it: the bonus is already in the points shown. */
+      if (bonus) { const em = document.createElement('em'); em.textContent = `Only one right, +${fmt(bonus)} bonus`; li.append(em); }
       li.append(i); rb.append(li);
     }
     for (const t of top.slice(0, 3)) { const li = boardItem(t[2], t[0], t[1]); if (me != null && t[0] === me) li.classList.add('me'); ob.append(li); }
     $(pre + 'board-title').textContent = 'Top 3 overall';
     for (const id of BOARD_IDS) $(pre + id).hidden = false;
   }
-  const roundScores = () => [...H.players.values()].map(p => cfg.guess === 'lyric' ? [p.name, p.last, p.said || ''] : [p.name, p.last]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const roundScores = () => [...H.players.values()].map(p => [p.name, p.last, cfg.guess === 'lyric' ? p.said || '' : '', p.bonus || 0]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   function hostReveal() {
     if (!H || H.ph !== 'q' || !cur) return;
     if (cur.vs) return vsReveal();
@@ -3055,6 +3067,19 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       p.last = right ? speedPoints(g.secs, cfg.speed || SPEED) : 0;
       p.score += p.last;
       if (right) p.hits++;
+    }
+    /* One player got it and everyone else in the round missed: that player gets the host's
+       bonus on top. A player whose phone has gone and who never answered is not counted. */
+    {
+      const now = performance.now(), full = lyric ? cur.ly.n : ok, only = [];
+      let n = 0;
+      for (const [pid, p] of H.players) {
+        p.bonus = 0;
+        if (!H.got.has(pid) && !here(pid, p, now)) continue;
+        n++;
+        if (p.c === full) only.push(p);
+      }
+      if (cfg.lone > 0 && n > 1 && only.length === 1) { const p = only[0]; p.bonus = cfg.lone; p.last += p.bonus; p.score += p.bonus; }
     }
     H.ph = 'rv'; phase = 'revealed';
     $('options').style.visibility = '';
@@ -3275,7 +3300,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const all = standings(); st.res = {};
       for (const x of all) st.res[x.pid] = [x.p.last, x.p.score, x.rank, x.p.c].concat(lyric ? [x.p.said || ''] : []);
       st.top = all.slice(0, 5).map(x => [x.p.name, x.p.score, x.rank]);
-      if (H.ph === 'rv' && !vs) st.rd = roundScores();
+      if (H.ph === 'rv' && !vs) { st.rd = roundScores(); for (const [pid, p] of H.players) if (p.bonus) st.lb = [pid, p.bonus]; }
       /* This or that: who voted for which, and for each player the closest tastes so far. */
       if (cfg.guess === 'vs') st.vm = vsMine(H.ph === 'end');
       if (vs && H.ph === 'rv') { const t = vsTally(); st.vc = [t[0].length, t[1].length]; st.vt = t.map(a => a.slice(0, 8)); }
@@ -3868,7 +3893,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const n = st.ly.n, hit = mine ? mine[3] : -1, right = hit === n;
       big.textContent = right ? `Correct, +${fmt(mine[0])}` : hit > 0 ? `${hit} of ${n} words, +${fmt(mine[0])}` : hit === 0 ? 'Not this time' : mine ? 'No answer' : 'The answer';
       if (right || hit <= 0) big.classList.add(right ? 'good' : 'bad');
-      sub.textContent = (mine && mine[4] && !right ? `You typed \u201c${mine[4]}\u201d. ` : '')
+      sub.textContent = (st.lb && st.lb[0] === P.pid ? `Only you got it: +${fmt(st.lb[1])} bonus. ` : '') + (mine && mine[4] && !right ? `You typed \u201c${mine[4]}\u201d. ` : '')
         + (st.ly.film && st.song ? `It was ${filmName(st.song[0])}${st.song[2] ? ` (${st.song[2]})` : ''}. ` : '')
         + (mine ? `You\u2019re ${ord(mine[2])} of ${st.ids.length} with ${fmt(mine[1])} points.` : '')
         + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : st.fc ? ' Next picture when the bar runs out.' : pic ? ' Next film when the bar runs out.' : ' Next song when the bar runs out.') : st.pz ? ' The host has paused the game.' : '');
@@ -3879,7 +3904,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const right = !!mine && mine[3] === st.ok;
       big.textContent = right ? `Correct, +${fmt(mine[0])}` : mine && mine[3] >= 0 ? 'Not this time' : mine ? 'No answer' : 'The answer';
       big.classList.add(right ? 'good' : 'bad');
-      sub.textContent = (pic ? `It was ${st.song[0]}${st.song[2] ? ` (${st.song[2]})` : ''}.` : `It was ${st.song[0]} by ${st.song[1]}.`) + (mine ? ` You\u2019re ${ord(mine[2])} of ${st.ids.length} with ${fmt(mine[1])} points.` : '')
+      sub.textContent = (st.lb && st.lb[0] === P.pid ? `Only you got it: +${fmt(st.lb[1])} bonus. ` : '') + (pic ? `It was ${st.song[0]}${st.song[2] ? ` (${st.song[2]})` : ''}.` : `It was ${st.song[0]} by ${st.song[1]}.`) + (mine ? ` You\u2019re ${ord(mine[2])} of ${st.ids.length} with ${fmt(mine[1])} points.` : '')
         + (st.nx != null ? (st.r + 1 >= st.n ? ' Final scores when the bar runs out.' : st.fc ? ' Next picture when the bar runs out.' : pic ? ' Next film when the bar runs out.' : ' Next song when the bar runs out.') : st.pz ? ' The host has paused the game.' : '');
       $('pl-timer').hidden = st.nx == null;
       options(false);
@@ -4102,6 +4127,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     /* Picking one artist switches back to guessing the song, since the artist would be given away. */
     if (e.target && e.target.id === 'src' && !manyArtists($('src').value) && $('guess').value === 'artist') $('guess').value = 'song';
+    if (e.target && e.target.id === 'pt-lone') $('pt-lone').value = loneVal();
     refreshHome();
     /* Typing takes longer than tapping. */
     if ($('guess').value === 'lyric' && lastGuess !== 'lyric' && +$('limit').value < 30) { $('limit').value = '30'; refreshHome(); }
