@@ -573,7 +573,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 109.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 110.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -739,17 +739,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=109"></script>
-<script src="songs.js?v=109"></script>
-<script src="artists.js?v=109"></script>
-<script src="genres.js?v=109"></script>
-<script src="scores.js?v=109"></script>
-<script src="tvthemes.js?v=109"></script>
-<script src="classical.js?v=109"></script>
-<script src="frames.js?v=109"></script>
-<script src="faces.js?v=109"></script>
-<script src="pop.js?v=109"></script>
-<script src="tags.js?v=109"></script>
+<script src="songs-old.js?v=110"></script>
+<script src="songs.js?v=110"></script>
+<script src="artists.js?v=110"></script>
+<script src="genres.js?v=110"></script>
+<script src="scores.js?v=110"></script>
+<script src="tvthemes.js?v=110"></script>
+<script src="classical.js?v=110"></script>
+<script src="frames.js?v=110"></script>
+<script src="faces.js?v=110"></script>
+<script src="pop.js?v=110"></script>
+<script src="tags.js?v=110"></script>
 <script>
 (() => {
   'use strict';
@@ -1863,7 +1863,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=109';
+      s.src = 'sync.js?v=110';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
@@ -2685,6 +2685,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const me = H.players.get('host');
       if (me) $('host-name').value = me.name;
     }
+    chimeReady();
     H.net = openNet(H.code, 'host', hostMsg, renderLobby);
     H.beat = setInterval(() => { if (H && H.ph === 'q' && !H.pz && allIn()) hostReveal(); else hostBroadcast(); if (H && H.ph === 'lobby') { renderLobby(); verGo(); } }, 2000);
     const web = /^https?:$/.test(location.protocol);
@@ -2896,6 +2897,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (m.k === 'j') {
       const name = String(m.name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player';
       let p = H.players.get(m.pid);
+      /* Someone coming in, or coming back after a break, is announced with a chime. */
+      const met = !!p && !!p.seen;
       if (!p) {
         /* Someone the game has not met. If a player of that name is already here, this is
            most likely the same person back on a phone that has forgotten who it was (a
@@ -2919,6 +2922,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         H.knock.delete(m.pid);
       }
       p.name = name; p.seen = performance.now(); if (m.v >= 58) p.cap = true;
+      if (!met) joinChime();
       /* A phone on a newer version than this screen: time to look for it. */
       p.ver = Math.floor(+m.ver) || 0; if (p.ver > VER) verCheck();
       renderLobby(); hostFeedback(); hostPing();
@@ -3508,6 +3512,32 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   audio.crossOrigin = 'anonymous'; pAudio.crossOrigin = 'anonymous'; tAudio.crossOrigin = 'anonymous';
   document.addEventListener('click', soundRoute, true);
   document.addEventListener('visibilitychange', () => { if (AC && document.visibilityState === 'visible' && AC.state !== 'running') AC.resume().catch(() => {}); });
+  /* A short rising chime on the host's screen when a player comes in. It has a small sound
+     path of its own, opened from a tap, so the songs' path stays as it is. Several players
+     arriving together are heard one after another. */
+  let chimeAC = null, chimeAt = 0;
+  function chimeReady() {
+    try {
+      if (!chimeAC) {
+        if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch (e) {} }
+        chimeAC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (chimeAC.state !== 'running') chimeAC.resume().catch(() => {});
+    } catch (e) {}
+  }
+  function joinChime() {
+    if (!chimeAC || chimeAC.state !== 'running' || vol <= 0) return;
+    try {
+      const t0 = chimeAt = Math.max(chimeAC.currentTime + 0.02, chimeAt + 0.32), loud = 0.22 * Math.min(1, vol);
+      [[784, 0], [1175, 0.11]].forEach(([hz, at]) => {
+        const o = chimeAC.createOscillator(), g = chimeAC.createGain(), t = t0 + at;
+        o.type = 'sine'; o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(loud, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+        o.connect(g); g.connect(chimeAC.destination); o.start(t); o.stop(t + 0.36);
+      });
+    } catch (e) {}
+  }
+  document.addEventListener('click', () => { if (H) chimeReady(); }, true);
   document.querySelectorAll('.vol-range').forEach(r => {
     const set = () => {
       vol = Math.max(0, Math.min(3, r.value / 100));
