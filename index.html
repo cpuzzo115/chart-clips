@@ -573,7 +573,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 110.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. Country outlines are drawn from Natural Earth's public-domain map data. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 111.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -739,17 +739,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=110"></script>
-<script src="songs.js?v=110"></script>
-<script src="artists.js?v=110"></script>
-<script src="genres.js?v=110"></script>
-<script src="scores.js?v=110"></script>
-<script src="tvthemes.js?v=110"></script>
-<script src="classical.js?v=110"></script>
-<script src="frames.js?v=110"></script>
-<script src="faces.js?v=110"></script>
-<script src="pop.js?v=110"></script>
-<script src="tags.js?v=110"></script>
+<script src="songs-old.js?v=111"></script>
+<script src="songs.js?v=111"></script>
+<script src="artists.js?v=111"></script>
+<script src="genres.js?v=111"></script>
+<script src="scores.js?v=111"></script>
+<script src="tvthemes.js?v=111"></script>
+<script src="classical.js?v=111"></script>
+<script src="frames.js?v=111"></script>
+<script src="faces.js?v=111"></script>
+<script src="shapes.js?v=111"></script>
+<script src="pop.js?v=111"></script>
+<script src="tags.js?v=111"></script>
 <script>
 (() => {
   'use strict';
@@ -882,8 +883,26 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const FRAMES = 'Movie frames';
   /* A shot that starts with a slash is a still from TMDB; any other is a still of a YouTube clip.
      Only the smaller YouTube stills carry black bars that want cropping. */
-  const frameUrl = p => /^https?:/.test(p) ? p : p[0] === '/' ? `https://image.tmdb.org/t/p/w1280${p}` : `https://i.ytimg.com/vi/${p}.jpg`;
+  /* A picture this page draws itself goes by a short name, "shape:FRA" for a country's outline; that
+     name stands where a web address would, and is what the phones are sent. */
+  const isMade = p => /^(shape|globe):/.test(p || '');
+  const frameUrl = p => isMade(p) || /^https?:/.test(p) ? p : p[0] === '/' ? `https://image.tmdb.org/t/p/w1280${p}` : `https://i.ytimg.com/vi/${p}.jpg`;
   const frameCrop = p => /\/(sd|hq)\d(\.jpg)?$/.test(p);
+  /* Country outlines (shapes.js): [A3, name, part of the world, fame, [other names], point lat, point lon,
+     centre lat, centre lon, scale, left, top, width, height, path]. Each is drawn on a map centred on the
+     country, so its shape is true wherever it lies. */
+  const SHAPES = new Map((window.SHAPE_ROWS || []).map(r => [r[0], r]));
+  /* An outline fills its picture with room to spare; a very long or very wide country gets more room
+     around it, not a sliver of a picture. */
+  function shapeSrc(a3) {
+    const r = SHAPES.get(a3); if (!r) return '';
+    const w = r[12], h = r[13]; let W = w + 90, H = h + 90;
+    if (W / H < 0.7) W = H * 0.7; else if (W / H > 1.5) H = W / 1.5;
+    W = Math.round(W); H = Math.round(H);
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${Math.round((w - W) / 2)} ${Math.round((h - H) / 2)} ${W} ${H}"><path d="${r[14]}" fill="#ffc857" stroke="#ffc857" stroke-width="3" stroke-linejoin="round" fill-rule="evenodd"/></svg>`);
+  }
+  /* Puts a picture in its place on the page: one of the page's own drawings, or one from the web. */
+  function setPic(el, url) { el.src = isMade(url) ? shapeSrc(url.slice(6)) : url; }
   for (const a of window.FRAME_FILMS || []) {
     const s = { genre: FRAMES, frame: true, place: a[0], r: 1, t: a[1], a: a[2], id: 0, pv: '', art: '', y: a[3] || 0, pics: a[4] || [], hard: a[5] || [] };
     /* Two films of one name are told apart by the year the later one carries: "Superman (2025)". */
@@ -913,8 +932,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const FACE_MENU = ['Celebrities', WOMEN, 'Historical figures', 'Athletes', 'US presidents'];
   /* Brands are named from the logo; "Where in the world" shows a photo of a place and asks for its country. */
   const BRANDS = 'Brands', LUX = 'Designer and luxury brands', WORLD = 'Where in the world';
-  const FACE_SETS = [FACES, ...FACE_MENU, PAINTS, LANDS, BRANDS, LUX, WORLD];
-  const FACE_WHAT = { [FACES]: 'everyone, mixed', Celebrities: 'celebrities', [WOMEN]: 'female celebrities', 'Historical figures': 'historical figures', Athletes: 'athletes', 'US presidents': 'US presidents', [PAINTS]: 'paintings', [LANDS]: 'landmarks', [BRANDS]: 'brand logos', [LUX]: 'designer and luxury logos', [WORLD]: 'countries' };
+  /* "Country outlines" shows a country's shape, drawn by this page, and asks for its name. */
+  const OUTLINE = 'Country outlines', isWorld = g => g === WORLD || g === OUTLINE;
+  const FACE_SETS = [FACES, ...FACE_MENU, PAINTS, LANDS, BRANDS, LUX, WORLD, OUTLINE];
+  const FACE_WHAT = { [FACES]: 'everyone, mixed', Celebrities: 'celebrities', [WOMEN]: 'female celebrities', 'Historical figures': 'historical figures', Athletes: 'athletes', 'US presidents': 'US presidents', [PAINTS]: 'paintings', [LANDS]: 'landmarks', [BRANDS]: 'brand logos', [LUX]: 'designer and luxury logos', [WORLD]: 'countries', [OUTLINE]: 'countries' };
   const BRAND_LEVEL = { 1: 'the best-known brands', 2: 'leans toward well-known brands', 3: 'every brand equally likely', 4: 'leans toward lesser-known brands', 5: 'the least-known brands' };
   const WORLD_LEVEL = { 1: 'the countries people know best', 2: 'leans toward well-known countries', 3: 'every country equally likely', 4: 'leans toward lesser-known countries', 5: 'the least-known countries' };
   const LAND_LEVEL = { 1: 'the best-known landmarks', 2: 'leans toward well-known landmarks', 3: 'every landmark equally likely', 4: 'leans toward lesser-known landmarks', 5: 'the least-known landmarks' };
@@ -934,6 +955,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     for (const k of kinds) if (FACE_KINDS[k]) GSONGS.push(mk(FACE_KINDS[k]));
     if (kinds.includes('celeb') && a[4] === 'f') GSONGS.push(mk(WOMEN));
   }
+  for (const r of window.SHAPE_ROWS || []) GSONGS.push({ genre: OUTLINE, frame: true, face: 'country', geo: 'shape', kind: 'country', place: 0, r: 1, t: r[1], a: r[2], id: 0, pv: '', art: '', y: 0, born: 0, sex: '', fame: r[3] || 100, pics: [], hard: ['shape:' + r[0]], alts: r[4] || [], file: '', k: 'shape|' + norm(r[1]) });
   /* An athlete's sport, read from the one-line description. */
   const SPORTS = [['gridiron', /american football|quarterback/], ['soccer', /foot|soccer/], ['basketball', /basketball/], ['baseball', /baseball/], ['hockey', /hockey/], ['tennis', /tennis/], ['golf', /golf/], ['fight', /box|martial/], ['racing', /racing|racecar|formula/]];
   const sportOf = d => { const t = String(d).toLowerCase(); for (const [k, re] of SPORTS) if (re.test(t)) return k; return ''; };
@@ -980,7 +1002,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const isClassical = src => genreOf(src) === CLASSICAL;
   /* Songs, films and classical pieces each keep their own "Players guess". A film's starts on typing its name. */
   /* Each kind of set keeps its own way of guessing. A country is picked from four unless the host says otherwise. */
-  const GUESS = { movie: 'lyric', song: 'song', classical: 'song', world: 'song' }, kindOf = src => genreOf(src) === WORLD ? 'world' : isMovie(src) ? 'movie' : isClassical(src) ? 'classical' : 'song';
+  const GUESS = { movie: 'lyric', song: 'song', classical: 'song', world: 'song' }, kindOf = src => isWorld(genreOf(src)) ? 'world' : isMovie(src) ? 'movie' : isClassical(src) ? 'classical' : 'song';
   let srcKind = 'song', lastGuess = 'song';
   const genreSongs = g => GSONGS.filter(s => s.genre === g);
   /* Sources where each song has its own artist, so players can guess the artist. */
@@ -1060,6 +1082,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const pg = group('Places');
       if (ld.length >= 8) pg.append(new Option(`${LANDS}, ${ld.length}`, 'genre:' + LANDS));
       if (wd.length >= 8) pg.append(new Option(`${WORLD}, ${new Set(wd.map(x => x.t)).size} countries`, 'genre:' + WORLD));
+      const ol = genreSongs(OUTLINE);
+      if (ol.length >= 8) pg.append(new Option(`${OUTLINE}, ${ol.length} countries`, 'genre:' + OUTLINE));
     }
     const bd = genreSongs(BRANDS), lx = genreSongs(LUX);
     if (bd.length >= 8) {
@@ -1225,7 +1249,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      game would run out of them and into songs nobody knows. On 3, played songs simply wait
      until all the others have had a turn. */
   const LEVELS = { 1: [100, 'the biggest hits', 20], 2: [250, 'leans toward the hits', 200], 3: [0, 'every song equally likely', 0], 4: [-250, 'leans toward deeper cuts', 200], 5: [-100, 'the deepest cuts', 20] };
-  function levelText() { const v = +$('level').value || 3; $('level-text').textContent = `${v} of 5 \u00b7 ${genreOf($('src').value) === PAINTS ? PAINT_LEVEL[v] : genreOf($('src').value) === LANDS ? LAND_LEVEL[v] : genreOf($('src').value) === WORLD ? WORLD_LEVEL[v] : [BRANDS, LUX].includes(genreOf($('src').value)) ? BRAND_LEVEL[v] : isFace($('src').value) ? FACE_LEVEL[v] : isFrame($('src').value) ? FRAME_LEVEL[v] : LEVELS[v][1]}`; }
+  function levelText() { const v = +$('level').value || 3; $('level-text').textContent = `${v} of 5 \u00b7 ${genreOf($('src').value) === PAINTS ? PAINT_LEVEL[v] : genreOf($('src').value) === LANDS ? LAND_LEVEL[v] : isWorld(genreOf($('src').value)) ? WORLD_LEVEL[v] : [BRANDS, LUX].includes(genreOf($('src').value)) ? BRAND_LEVEL[v] : isFace($('src').value) ? FACE_LEVEL[v] : isFrame($('src').value) ? FRAME_LEVEL[v] : LEVELS[v][1]}`; }
   function refreshHome() {
     levelText();
     /* A movie frame has one thing to guess, the film: typed in, or picked from four. */
@@ -1282,7 +1306,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       + (c.level >= 3 ? ' It works best with songs everyone knows: turn Difficulty down to 1 or 2 for the big hits.' : '');
     const n = pool.length;
     $('pool').textContent = SONGS.length
-      ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? (genreOf(c.src) === WORLD ? 'photos' : 'pictures') : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
+      ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? (genreOf(c.src) === WORLD ? 'photos' : genreOf(c.src) === OUTLINE ? 'outlines' : 'pictures') : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
       : 'The song list (songs.js) did not load. Keep it in the same folder as this page.';
     $('start').disabled = n === 0 || (vsOn && n < 2);
   }
@@ -1375,9 +1399,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       const nearBy = years => from.filter(x => x.kind === song.kind && Math.abs(x.born - song.born) <= years);
       /* A landmark goes among others of its sort (towers, bridges, temples) and a brand among its trade,
          where there are enough. A country's wrong answers are never from its own part of the world:
-         neighbours were too hard to tell apart. */
+         neighbours were too hard to tell apart. An outline's wrong answers are countries from anywhere. */
       const sort = sortOf(song), alike = sort ? base.filter(x => sortOf(x) === sort) : [];
-      let near = song.face === 'country' ? base.filter(x => landOf(x.a) !== landOf(song.a)) : song.face !== 'person' ? (alike.length >= 6 ? alike : base) : nearBy(span);
+      let near = song.geo ? base : song.face === 'country' ? base.filter(x => landOf(x.a) !== landOf(song.a)) : song.face !== 'person' ? (alike.length >= 6 ? alike : base) : nearBy(span);
       /* Too few from those years (a president of the last fifty): look three times as far before taking anyone. */
       if (song.face === 'person' && near.length < 6) near = nearBy(span * 3);
       const pool = near.length >= 6 ? near : from, gap = x => Math.abs(x.fame - song.fame);
@@ -1863,7 +1887,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=110';
+      s.src = 'sync.js?v=111';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
@@ -2494,12 +2518,12 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       }
       /* The next film's still is fetched now, so it is ready when its turn comes. */
       const nx = rounds[idx + 1];
-      if (nx && nx.song.frame && framePick(nx)) new Image().src = frameUrl(nx.pic);
+      if (nx && nx.song.frame && framePick(nx) && !isMade(nx.pic)) new Image().src = frameUrl(nx.pic);
       };
       /* In a lobby game the picture is ready here; it comes up on every screen at the same moment. */
       if (cfg.mode === 'host') hostCue(round, () => { $('options').style.visibility = ''; start(); }); else start();
     };
-    const show = () => { img.classList.toggle('crop', frameCrop(round.pic)); img.classList.toggle('face', !!round.song.face); img.classList.toggle('logo', round.song.face === 'brand'); veil(img, frameUrl(round.pic), true); img.src = frameUrl(round.pic); };
+    const show = () => { img.classList.toggle('crop', frameCrop(round.pic)); img.classList.toggle('face', !!round.song.face); img.classList.toggle('logo', round.song.face === 'brand'); veil(img, frameUrl(round.pic), true); setPic(img, frameUrl(round.pic)); };
     if (framePick(round)) show(); else fail();
   }
 
@@ -3718,7 +3742,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (st.sc && typeof st.sc[P.pid] === 'number') P.score = st.sc[P.pid];
     /* What comes next is fetched now, to be ready when its turn comes. */
     if (st.nv && st.snd && !P.mute) clipGet(st.nv);
-    if (st.ni && P.ni !== st.ni) { P.ni = st.ni; new Image().src = st.ni; }
+    if (st.ni && P.ni !== st.ni) { P.ni = st.ni; if (!isMade(st.ni)) new Image().src = st.ni; }
     /* Between songs and between games nothing is answered yet, so an answer from the game before cannot be sent again. */
     if (st.ph === 'load' || st.ph === 'lobby' || st.ph === 'end') { P.r = -1; P.ans = null; P.stopR = -1; P.cutR = -1; }
     if (st.at != null) P.atAt = performance.now();
@@ -3731,7 +3755,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
       el.classList.toggle('face', !!st.fc);
       el.classList.toggle('logo', st.fc === 4);
       veil(el, url, true);
-      el.src = url;
+      setPic(el, url);
     }
     if (!P.in && st.ph !== 'closed') playerSay();
     plArm(st);
@@ -4005,7 +4029,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         a.href = 'https://commons.wikimedia.org/wiki/File:' + (shown ? shown[1] : encodeURIComponent(s.file.replace(/ /g, '_'))); a.target = '_blank'; a.rel = 'noopener';
         a.textContent = 'Picture: Wikimedia Commons';
         meta.append(a);
-      } else meta.textContent = 'Picture: TMDB';
+      } else meta.textContent = s.geo ? 'Shape: Natural Earth' : 'Picture: TMDB';
     }
     if (s.id) {
       meta.append(' \u00b7 ');
@@ -4114,7 +4138,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     const quiz = cfg.mode === 'quiz', host = cfg.mode === 'host' && !!H;
     /* What one round is called on the end screen. */
-    const one = genreOf(cfg.src) === PAINTS ? 'painting' : genreOf(cfg.src) === LANDS ? 'landmark' : genreOf(cfg.src) === WORLD ? 'place' : [BRANDS, LUX].includes(genreOf(cfg.src)) ? 'logo' : isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : isTv(cfg.src) ? 'theme' : 'song';
+    const one = genreOf(cfg.src) === PAINTS ? 'painting' : genreOf(cfg.src) === LANDS ? 'landmark' : genreOf(cfg.src) === WORLD ? 'place' : genreOf(cfg.src) === OUTLINE ? 'outline' : [BRANDS, LUX].includes(genreOf(cfg.src)) ? 'logo' : isFace(cfg.src) ? 'picture' : isFrame(cfg.src) ? 'film' : isTv(cfg.src) ? 'theme' : 'song';
     $('again').textContent = host ? 'Play again' : 'Play another set';
     $('home-btn').textContent = host ? 'Close lobby' : 'Change settings';
     $('end').classList.toggle('tv', host);
