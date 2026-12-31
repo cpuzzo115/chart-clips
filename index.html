@@ -573,7 +573,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 107.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 108.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -739,17 +739,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=107"></script>
-<script src="songs.js?v=107"></script>
-<script src="artists.js?v=107"></script>
-<script src="genres.js?v=107"></script>
-<script src="scores.js?v=107"></script>
-<script src="tvthemes.js?v=107"></script>
-<script src="classical.js?v=107"></script>
-<script src="frames.js?v=107"></script>
-<script src="faces.js?v=107"></script>
-<script src="pop.js?v=107"></script>
-<script src="tags.js?v=107"></script>
+<script src="songs-old.js?v=108"></script>
+<script src="songs.js?v=108"></script>
+<script src="artists.js?v=108"></script>
+<script src="genres.js?v=108"></script>
+<script src="scores.js?v=108"></script>
+<script src="tvthemes.js?v=108"></script>
+<script src="classical.js?v=108"></script>
+<script src="frames.js?v=108"></script>
+<script src="faces.js?v=108"></script>
+<script src="pop.js?v=108"></script>
+<script src="tags.js?v=108"></script>
 <script>
 (() => {
   'use strict';
@@ -1277,7 +1277,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
         : timed ? ` The song stops at the missing words in ${timed} of them so far, and those come up first; in the rest the line is shown while the song plays.`
         : ' None of these has been timed to the clip yet, so the line is shown while the song plays.';
     }
-    if (vsOn) lyNote = ' Each round plays two of them, alike in style and in how well known they are, and everyone votes for the one they like more.';
+    if (vsOn) lyNote = ' Each round plays two of them, alike in style and in how well known they are, and everyone votes for the one they like more.'
+      /* Tastes can only be compared over songs the players know; the dial is left to the host. */
+      + (c.level >= 3 ? ' It works best with songs everyone knows: turn Difficulty down to 1 or 2 for the big hits.' : '');
     const n = pool.length;
     $('pool').textContent = SONGS.length
       ? `${n} ${kind === 'score' ? (isTv(c.src) ? 'TV themes' : 'film scores') : kind === 'frame' ? 'films' : kind === 'face' ? (genreOf(c.src) === WORLD ? 'photos' : 'pictures') : kind === 'classical' ? 'classical pieces' : 'songs'} in play, ${kind === 'genre' ? genreOf(c.src) + ', ' : kind === 'artist' ? (c.src === 'all' ? 'all artists' : c.src) + ', ' : ''}${kind === 'face' ? FACE_WHAT[genreOf(c.src)] || 'pictures' : c.from === c.to ? c.from : c.from + ' to ' + c.to}.` + lyNote
@@ -1861,7 +1863,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=107';
+      s.src = 'sync.js?v=108';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
