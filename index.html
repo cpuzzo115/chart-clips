@@ -574,7 +574,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. Country outlines are drawn from Natural Earth's public-domain map data, and the Earth from space is NASA's Blue Marble. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 114.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. Country outlines are drawn from Natural Earth's public-domain map data, and the Earth from space is NASA's Blue Marble. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 115.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -740,18 +740,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=114"></script>
-<script src="songs.js?v=114"></script>
-<script src="artists.js?v=114"></script>
-<script src="genres.js?v=114"></script>
-<script src="scores.js?v=114"></script>
-<script src="tvthemes.js?v=114"></script>
-<script src="classical.js?v=114"></script>
-<script src="frames.js?v=114"></script>
-<script src="faces.js?v=114"></script>
-<script src="shapes.js?v=114"></script>
-<script src="pop.js?v=114"></script>
-<script src="tags.js?v=114"></script>
+<script src="songs-old.js?v=115"></script>
+<script src="songs.js?v=115"></script>
+<script src="artists.js?v=115"></script>
+<script src="genres.js?v=115"></script>
+<script src="scores.js?v=115"></script>
+<script src="tvthemes.js?v=115"></script>
+<script src="classical.js?v=115"></script>
+<script src="frames.js?v=115"></script>
+<script src="faces.js?v=115"></script>
+<script src="shapes.js?v=115"></script>
+<script src="pop.js?v=115"></script>
+<script src="tags.js?v=115"></script>
 <script>
 (() => {
   'use strict';
@@ -907,8 +907,9 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   /* The Earth from space with a point on it ("globe:FRA"): NASA's Blue Marble (earth.jpg) wrapped on a
      ball and seen from straight above the point, half an Earth-width up, north at the top.
      No borders are drawn. "globe:FRA!" is the same view with the country's outline laid over it, for the
-     answer. The point is on land, at the country's centre of mass or the land nearest to it. */
-  const GLOBE_D = 2, GLOBE_K = 0.93, GLOBE_PX = 1000, RAD = Math.PI / 180;
+     answer. The view is close enough that the Earth's edge falls outside the picture (GLOBE_K is the
+     Earth's radius as a share of half the picture's width). The point is on land, at the country's centre of mass or the land nearest to it. */
+  const GLOBE_D = 2, GLOBE_K = 1.45, GLOBE_PX = 1000, RAD = Math.PI / 180;
   let earthImg = null, globeGl = null;
   const globeMade = new Map();
   function earthLoad() {
@@ -2070,7 +2071,7 @@ void main() {
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=114';
+      s.src = 'sync.js?v=115';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
