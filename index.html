@@ -573,7 +573,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. Country outlines are drawn from Natural Earth's public-domain map data. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 111.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. Country outlines are drawn from Natural Earth's public-domain map data. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 112.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -739,18 +739,18 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=111"></script>
-<script src="songs.js?v=111"></script>
-<script src="artists.js?v=111"></script>
-<script src="genres.js?v=111"></script>
-<script src="scores.js?v=111"></script>
-<script src="tvthemes.js?v=111"></script>
-<script src="classical.js?v=111"></script>
-<script src="frames.js?v=111"></script>
-<script src="faces.js?v=111"></script>
-<script src="shapes.js?v=111"></script>
-<script src="pop.js?v=111"></script>
-<script src="tags.js?v=111"></script>
+<script src="songs-old.js?v=112"></script>
+<script src="songs.js?v=112"></script>
+<script src="artists.js?v=112"></script>
+<script src="genres.js?v=112"></script>
+<script src="scores.js?v=112"></script>
+<script src="tvthemes.js?v=112"></script>
+<script src="classical.js?v=112"></script>
+<script src="frames.js?v=112"></script>
+<script src="faces.js?v=112"></script>
+<script src="shapes.js?v=112"></script>
+<script src="pop.js?v=112"></script>
+<script src="tags.js?v=112"></script>
 <script>
 (() => {
   'use strict';
@@ -889,8 +889,10 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   const frameUrl = p => isMade(p) || /^https?:/.test(p) ? p : p[0] === '/' ? `https://image.tmdb.org/t/p/w1280${p}` : `https://i.ytimg.com/vi/${p}.jpg`;
   const frameCrop = p => /\/(sd|hq)\d(\.jpg)?$/.test(p);
   /* Country outlines (shapes.js): [A3, name, part of the world, fame, [other names], point lat, point lon,
-     centre lat, centre lon, scale, left, top, width, height, path]. Each is drawn on a map centred on the
-     country, so its shape is true wherever it lies. */
+     centre lat, centre lon, scale, left, top, width, height, path, line width]. Each is drawn on a map
+     centred on the country, so its shape is true wherever it lies. A scatter of small islands gets a heavier
+     line; a country that is only specks, or too small for the map data to give it a shape, has line width 0
+     and is not asked by its outline. */
   const SHAPES = new Map((window.SHAPE_ROWS || []).map(r => [r[0], r]));
   /* An outline fills its picture with room to spare; a very long or very wide country gets more room
      around it, not a sliver of a picture. */
@@ -899,7 +901,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const w = r[12], h = r[13]; let W = w + 90, H = h + 90;
     if (W / H < 0.7) W = H * 0.7; else if (W / H > 1.5) H = W / 1.5;
     W = Math.round(W); H = Math.round(H);
-    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${Math.round((w - W) / 2)} ${Math.round((h - H) / 2)} ${W} ${H}"><path d="${r[14]}" fill="#ffc857" stroke="#ffc857" stroke-width="3" stroke-linejoin="round" fill-rule="evenodd"/></svg>`);
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${Math.round((w - W) / 2)} ${Math.round((h - H) / 2)} ${W} ${H}"><path d="${r[14]}" fill="#ffc857" stroke="#ffc857" stroke-width="${r[15] || 3}" stroke-linejoin="round" fill-rule="evenodd"/></svg>`);
   }
   /* Puts a picture in its place on the page: one of the page's own drawings, or one from the web. */
   function setPic(el, url) { el.src = isMade(url) ? shapeSrc(url.slice(6)) : url; }
@@ -955,7 +957,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     for (const k of kinds) if (FACE_KINDS[k]) GSONGS.push(mk(FACE_KINDS[k]));
     if (kinds.includes('celeb') && a[4] === 'f') GSONGS.push(mk(WOMEN));
   }
-  for (const r of window.SHAPE_ROWS || []) GSONGS.push({ genre: OUTLINE, frame: true, face: 'country', geo: 'shape', kind: 'country', place: 0, r: 1, t: r[1], a: r[2], id: 0, pv: '', art: '', y: 0, born: 0, sex: '', fame: r[3] || 100, pics: [], hard: ['shape:' + r[0]], alts: r[4] || [], file: '', k: 'shape|' + norm(r[1]) });
+  for (const r of window.SHAPE_ROWS || []) if (r[15] !== 0) GSONGS.push({ genre: OUTLINE, frame: true, face: 'country', geo: 'shape', kind: 'country', place: 0, r: 1, t: r[1], a: r[2], id: 0, pv: '', art: '', y: 0, born: 0, sex: '', fame: r[3] || 100, pics: [], hard: ['shape:' + r[0]], alts: r[4] || [], file: '', k: 'shape|' + norm(r[1]) });
   /* An athlete's sport, read from the one-line description. */
   const SPORTS = [['gridiron', /american football|quarterback/], ['soccer', /foot|soccer/], ['basketball', /basketball/], ['baseball', /baseball/], ['hockey', /hockey/], ['tennis', /tennis/], ['golf', /golf/], ['fight', /box|martial/], ['racing', /racing|racecar|formula/]];
   const sportOf = d => { const t = String(d).toLowerCase(); for (const [k, re] of SPORTS) if (re.test(t)) return k; return ''; };
@@ -1887,7 +1889,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=111';
+      s.src = 'sync.js?v=112';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
