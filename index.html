@@ -573,7 +573,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     <p class="hint pool" id="pool" aria-live="polite"></p>
   </div>
 
-  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 105.</p>
+  <p class="credit">Charts: Billboard Year-End Hot 100. Clips are Apple's 30-second song previews, streamed from Apple, so you need to be online. Lobby games pass player names and answers through public relay servers. Artist sets list each artist's best-known songs first, in Apple's popularity order, then the rest of their albums. Finish-the-lyric games ask LRCLIB, a public lyrics service, for a few lines of each song as it comes up. Movie frames are film stills shown straight from TMDB. The picture sets (faces, paintings, landmarks, brands, Where in the world) show each picture straight from TMDB or Wikimedia Commons, and their facts are from Wikidata. Logos belong to their brands and are shown only to be named. This product uses the TMDB API but is not endorsed or certified by TMDB. Version 106.</p>
 </main>
 
 <!-- ============ LOBBY (host screen) ============ -->
@@ -739,17 +739,17 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
 <div class="toast" id="toast" role="status" hidden></div>
 <noscript><p style="padding:20px">Chart Clips needs JavaScript turned on.</p></noscript>
 
-<script src="songs-old.js?v=105"></script>
-<script src="songs.js?v=105"></script>
-<script src="artists.js?v=105"></script>
-<script src="genres.js?v=105"></script>
-<script src="scores.js?v=105"></script>
-<script src="tvthemes.js?v=105"></script>
-<script src="classical.js?v=105"></script>
-<script src="frames.js?v=105"></script>
-<script src="faces.js?v=105"></script>
-<script src="pop.js?v=105"></script>
-<script src="tags.js?v=105"></script>
+<script src="songs-old.js?v=106"></script>
+<script src="songs.js?v=106"></script>
+<script src="artists.js?v=106"></script>
+<script src="genres.js?v=106"></script>
+<script src="scores.js?v=106"></script>
+<script src="tvthemes.js?v=106"></script>
+<script src="classical.js?v=106"></script>
+<script src="frames.js?v=106"></script>
+<script src="faces.js?v=106"></script>
+<script src="pop.js?v=106"></script>
+<script src="tags.js?v=106"></script>
 <script>
 (() => {
   'use strict';
@@ -1219,7 +1219,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
      all years, artists and genres (see popScores). On 1 a song is ten times likelier for
      every 100 points it has over another, so the game is the biggest hits in play and
      little else; on 2 it takes 250 points to be ten times likelier. 4 and 5 are the same
-     turned round, toward the least known. On 3 every song has the same chance.
+     turned round, toward the least known for their years (see eraScores). On 3 every song has the same chance.
      The third number is how many times less likely a song this device has already played
      becomes. On 1 and 5 that is mild: a small set of hits has to come round again, or the
      game would run out of them and into songs nobody knows. On 3, played songs simply wait
@@ -1436,6 +1436,27 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     }
     return out;
   }
+  /* On 4 and 5 a chart or genre song is measured against its own years. How much a song is
+     played today falls with its age, so on one scale for every year the deeper cuts were
+     nearly all old songs. Each song takes the place it holds among the songs within two
+     years of it, read off the scale of everything in play: every era then has its share
+     of lesser-known songs, and the mix of years is the same as on 3. */
+  function eraScores(pool, score) {
+    const all = pool.map(s => score.get(s)).sort((a, b) => a - b), byY = new Map(), win = new Map(), out = new Map();
+    for (const s of pool) { if (!byY.has(s.y)) byY.set(s.y, []); byY.get(s.y).push(score.get(s)); }
+    for (const y of byY.keys()) {
+      let a = [];
+      for (let d = -2; d <= 2; d++) if (byY.has(y + d)) a = a.concat(byY.get(y + d));
+      win.set(y, (a.length ? a : byY.get(y).slice()).sort((p, q) => p - q));
+    }
+    /* How many in a sorted list are lower than v, or (eq) no higher. */
+    const at = (a, v, eq) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < v || (eq && a[m] === v)) lo = m + 1; else hi = m; } return lo; };
+    for (const s of pool) {
+      const a = win.get(s.y), v = score.get(s), p = (at(a, v, false) + at(a, v, true)) / 2 / a.length;
+      out.set(s, all[Math.min(all.length - 1, Math.floor(p * all.length))]);
+    }
+    return out;
+  }
   function playedList() { try { const a = JSON.parse(localStorage.getItem('chartclips.played')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function markPlayed(k) { try { const a = playedList().filter(x => x !== k); a.push(k); localStorage.setItem('chartclips.played', JSON.stringify(a.slice(-1500))); } catch (e) {} }
   function buildRounds(c, setNo) {
@@ -1446,7 +1467,8 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
     const [lean, , back] = LEVELS[c.level] || LEVELS[3];
     const when = new Map(playedList().map((k, i) => [k, i]));
     const some = c.rounds !== 'all';
-    const weight = s => lean ? Math.pow(10, (score.get(s) - 1000) / lean) / (some && when.has(s.k) ? back : 1) : 1;
+    const byEra = lean < 0 && (c.src === 'charts' || (genreOf(c.src) && !isMovie(c.src) && !isClassical(c.src))) ? eraScores(inPlay, score) : score;
+    const weight = s => lean ? Math.pow(10, (byEra.get(s) - 1000) / lean) / (some && when.has(s.k) ? back : 1) : 1;
     /* A weighted shuffle: each song draws a number that tends higher the heavier it is. */
     const pool = inPlay.map(s => ({ s, key: Math.log(1 - rng()) / weight(s) })).sort((a, b) => b.key - a.key).map(x => x.s);
     if (c.guess === 'vs') {
@@ -1839,7 +1861,7 @@ kbd { font: inherit; padding: 1px 6px; border: 1px solid var(--line); border-rad
   function syncLoad() {
     if (!syncP) syncP = new Promise(done => {
       const s = document.createElement('script');
-      s.src = 'sync.js?v=105';
+      s.src = 'sync.js?v=106';
       s.onload = s.onerror = () => { window.LYRIC_SYNC = window.LYRIC_SYNC || {}; done(); };
       document.head.append(s);
     });
